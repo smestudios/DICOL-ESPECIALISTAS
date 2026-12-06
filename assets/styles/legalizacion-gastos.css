@@ -1,0 +1,100 @@
+/* Estilos exclusivos del visor de facturas de Legalizaciones DICOL. */
+.cufe-viewer-modal {
+  z-index: 2500;
+  background: rgba(10, 20, 32, 0.82);
+}
+
+.cufe-viewer-modal__box {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 100%);
+  height: min(92vh, 920px);
+  max-height: 92vh;
+  overflow: hidden;
+  padding: 20px;
+}
+
+.cufe-viewer-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  border-radius: 12px;
+  background: #17212d;
+}
+
+.cufe-viewer-content iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 68vh;
+  border: 0;
+  background: #fff;
+}
+
+.cufe-viewer-content img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  padding: 12px;
+}
+
+.cufe-viewer-loading,
+.cufe-viewer-error {
+  padding: 24px;
+  color: #fff;
+  text-align: center;
+}
+
+.cufe-viewer-error {
+  color: #fecaca;
+}
+
+.cufe-viewer-status {
+  min-height: 18px;
+  margin: 10px 0 0;
+}
+
+.cufe-icon-button {
+  display: inline-flex;
+  min-width: 34px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+}
+
+.cufe-icon-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cufe-icon-button:focus-visible,
+.cufe-viewer-modal .cufe-close:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .cufe-viewer-modal {
+    padding: 8px;
+  }
+
+  .cufe-viewer-modal__box {
+    height: 94vh;
+    max-height: 94vh;
+    padding: 14px;
+  }
+
+  .cufe-viewer-content iframe {
+    min-height: 72vh;
+  }
+}
