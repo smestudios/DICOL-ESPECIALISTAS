@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DICOL | Legalización de Gastos</title>
     <link rel="stylesheet" href="assets/styles/site.css" />
+    <link rel="stylesheet" href="assets/styles/legalizacion-gastos.css" />
     <script type="module" src="assets/scripts/auth/auth-guard.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
@@ -294,6 +295,35 @@
           </div>
         </div>
         <div id="invoiceTableWrap"></div>
+      </div>
+    </section>
+
+    <section
+      class="cufe-modal cufe-viewer-modal"
+      id="supportViewerModal"
+      aria-hidden="true"
+      role="dialog"
+      aria-labelledby="supportViewerTitle"
+    >
+      <div class="cufe-modal__box cufe-viewer-modal__box">
+        <div class="cufe-modal__head">
+          <div>
+            <h2 id="supportViewerTitle">Factura</h2>
+            <p class="cufe-meta" id="supportViewerMeta"></p>
+          </div>
+          <button
+            class="cufe-close"
+            type="button"
+            data-action="close-support-viewer"
+            aria-label="Cerrar visor"
+          >
+            ×
+          </button>
+        </div>
+        <div class="cufe-viewer-content" id="supportViewerContent" aria-live="polite">
+          <div class="cufe-viewer-loading">El documento aparecerá aquí.</div>
+        </div>
+        <p class="cufe-field-help cufe-viewer-status" id="supportViewerStatus"></p>
       </div>
     </section>
 
