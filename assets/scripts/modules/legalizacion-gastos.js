@@ -137,6 +137,39 @@ function closeSupportViewer() {
   elements.supportViewerStatus.textContent = '';
   closeModal(elements.supportViewerModal);
 }
+async function preparePdfForViewer(bytes, invoice, requestId) {
+  if (!await ensurePdfJsLibrary()) {
+    throw new Error('No se pudo cargar el visor PDF. Verifica tu conexión y vuelve a intentarlo.');
+  }
+
+  // Primero prueba el PDF sin contraseña. Si está protegido, reutiliza exactamente
+  // la rutina ya existente que intenta la clave general DICOL y el NIT del emisor.
+  let loadingTask = null;
+  let pdf = null;
+  try {
+    loadingTask = window.pdfjsLib.getDocument({ data:bytes.slice() });
+    pdf = await loadingTask.promise;
+    return bytes;
+  } catch (error) {
+    try { await loadingTask?.destroy(); } catch (_) {}
+    if (error?.name !== 'PasswordException') throw error;
+  } finally {
+    if (pdf) {
+      try { await pdf.destroy(); } catch (_) {}
+    }
+  }
+
+  if (requestId !== state.viewerRequestId) return null;
+  if (!await ensurePdfLibrary()) {
+    throw new Error('No se pudo preparar la vista previa del PDF protegido.');
+  }
+  const preview = await window.PDFLib.PDFDocument.create();
+  const font = await preview.embedFont(window.PDFLib.StandardFonts.Helvetica);
+  await addPdfPagesWithPassword(preview, bytes, invoice, font);
+  if (requestId !== state.viewerRequestId) return null;
+  return new Uint8Array(await preview.save({ useObjectStreams:false }));
+}
+
 async function viewInvoice(invoiceId) {
   const expense = activeExpense();
   const invoice = expense?.invoices?.find((item) => item.id === invoiceId);
@@ -154,7 +187,11 @@ async function viewInvoice(invoiceId) {
     const bytes = await supportBytes({ url:invoice.supportUrl, path:invoice.supportPath }, expense.id);
     if (requestId !== state.viewerRequestId) return;
     const mimeType = supportMimeType(bytes);
-    const objectUrl = URL.createObjectURL(new Blob([bytes], { type:mimeType }));
+    const viewerBytes = mimeType === 'application/pdf'
+      ? await preparePdfForViewer(bytes, invoice, requestId)
+      : bytes;
+    if (!viewerBytes || requestId !== state.viewerRequestId) return;
+    const objectUrl = URL.createObjectURL(new Blob([viewerBytes], { type:mimeType }));
     state.viewerObjectUrl = objectUrl;
     elements.supportViewerContent.replaceChildren();
     if (mimeType === 'application/pdf') {
@@ -163,7 +200,9 @@ async function viewInvoice(invoiceId) {
       frame.title = `Vista previa de la factura ${invoice.number || ''}`;
       frame.setAttribute('loading', 'eager');
       elements.supportViewerContent.appendChild(frame);
-      elements.supportViewerStatus.textContent = 'Documento PDF. Usa los controles del visor para acercar o recorrer sus páginas.';
+      elements.supportViewerStatus.textContent = viewerBytes === bytes
+        ? 'Documento PDF. Usa los controles del visor para acercar o recorrer sus páginas.'
+        : 'PDF protegido abierto automáticamente con la clave DICOL o el NIT del emisor.';
     } else {
       const image = document.createElement('img');
       image.src = objectUrl;
@@ -174,7 +213,7 @@ async function viewInvoice(invoiceId) {
   } catch (error) {
     if (requestId !== state.viewerRequestId) return;
     elements.supportViewerContent.innerHTML = `<div class="cufe-viewer-error">${escapeHtml(error.message || 'No se pudo abrir el documento.')}</div>`;
-    elements.supportViewerStatus.textContent = 'No fue posible cargar el archivo. Verifica la conexión y vuelve a intentarlo.';
+    elements.supportViewerStatus.textContent = 'No fue posible cargar el archivo. Revisa el NIT registrado en la factura y vuelve a intentarlo.';
   }
 }
 function supportSummary(item) { return [`NIT: ${item.nit || 'No registrado'}    FACTURA: ${item.number || 'No registrada'}    VALOR TOTAL: ${currency(item.amount)}`,`PROVEEDOR: ${item.supplier || 'No registrado'}`,`FECHA: ${item.date || 'No registrada'}    MEDIO DE PAGO: ${item.payment || 'No registrado'}`,`CONCEPTO: ${item.concept || 'No registrado'}${item.description ? `    DESCRIPCIÓN: ${item.description}` : ''}`]; }
