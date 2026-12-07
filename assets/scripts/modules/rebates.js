@@ -534,7 +534,7 @@ function demoBreakdownMarkup(values, partner = currentPartner(), periodValue = p
   const item = (label, actualKey, goalKey) => {
     const configured = parameter(goalKey, partner.id, periodValue);
     const goal = configured ? fmt(configured.meta) : "Sin configurar";
-    return `<div class="demo-breakdown__item"><b>${label}</b><span>${fmt(values[actualKey])} realizadas</span><small>Meta: ${goal}</small></div>`;
+    return `<div class="demo-breakdown__item"><b>${label}</b><span>${fmt(values[actualKey])} / ${goal} <small>realizadas / meta</small></span></div>`;
   };
   return `<div class="demo-breakdown" aria-label="Desglose de demostraciones">${item("Demos pequeñas", "demos_pequenas", "demos_pequenas")}${item("Demos grandes", "demos_grandes", "demos_grandes")}</div>`;
 }
@@ -556,7 +556,7 @@ function renderIndicators(result) {
     const note = isDemos
       ? "El porcentaje del anillo y el aporte del 20% mantienen el cálculo conjunto del Excel."
       : metric.note || `Aporta proporcionalmente hasta ${metric.weight}% al acumulado`;
-    return `<article class="indicator indicator--circular"><div class="indicator-copy"><label>${esc(metric.label)}</label><output>${output}</output>${breakdown}<small>${note}</small></div><div class="indicator-ring" style="--progress:${metric.percent}%" aria-label="${metric.percent.toFixed(2)}% de cumplimiento"><b>${metric.percent.toFixed(2)}%</b></div></article>`;
+    return `<article class="indicator indicator--circular ${isDemos ? "indicator--demos" : ""}"><div class="indicator-copy"><label>${esc(metric.label)}</label><output>${output}</output>${breakdown}<small>${note}</small></div><div class="indicator-ring" style="--progress:${metric.percent}%" aria-label="${metric.percent.toFixed(2)}% de cumplimiento"><b>${metric.percent.toFixed(2)}%</b></div></article>`;
   }).join("");
 }
 function renderRequirements(result) {
