@@ -630,3 +630,12 @@ dialog textarea {
 .rebate-apply-row small, .rebate-apply-row em { color:#aab3ad; font-size:11px; font-style:normal; }
 .rebate-apply-row input { width:100%; padding:9px; border:1px solid var(--line); border-radius:6px; background:#0e1711; color:#fff; }
 .import-source { display: grid; gap: 6px; margin-top: 14px; color: #c7d1ca; font-size: 13px; }.import-source select { max-width: 360px; padding: 9px; border: 1px solid #335540; border-radius: 6px; background: #0c1510; color: #fff; }.import-source small { color: #aab3ad; }
+
+
+.demo-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 9px 0 5px; }
+.demo-breakdown__item { min-width: 0; padding: 8px 9px; border: 1px solid #335540; border-radius: 8px; background: #0c1510; }
+.demo-breakdown__item b, .demo-breakdown__item span, .demo-breakdown__item small { display: block; }
+.demo-breakdown__item b { color: #fff; font-size: 11px; }
+.demo-breakdown__item span { margin-top: 5px; color: var(--green); font-size: 12px; font-weight: 700; }
+.demo-breakdown__item small { margin-top: 3px; color: #aab3ad; font-size: 10px; }
+@media (max-width: 600px) { .demo-breakdown { grid-template-columns: 1fr; } }
