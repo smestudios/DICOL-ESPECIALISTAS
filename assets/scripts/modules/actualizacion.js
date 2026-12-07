@@ -11,7 +11,8 @@ const QUARTER_MONTHS = {
 };
 let existingPartners = [];
 let importedPartners = [];
-let approvedPartners = new Set();
+let updatedPartners = new Set();
+let updatingPartners = new Set();
 
 const number = (value) => Number(value) || 0;
 // El Excel expresa 3 % como 0,03. Esta cifra es rebate ganado de referencia,
@@ -123,23 +124,59 @@ function periodTable(periods) {
 }
 
 function render() {
+  const pending = importedPartners.filter((partner) => !updatedPartners.has(partner.key));
+  const updated = importedPartners.filter((partner) => updatedPartners.has(partner.key));
   const periods = [...new Set(importedPartners.flatMap((partner) => partner.periods.map((item) => item.periodo)))].sort();
   const repeatedTables = importedPartners.flatMap((partner) => partner.periods).filter((item) => item.bloques_ventas > 1);
+
   $("#importSummary").hidden = !importedPartners.length;
-  $("#importSummary").innerHTML = `<article><span>Aliados detectados</span><strong>${importedPartners.length}</strong><small>Última fila conservada por período</small></article><article><span>Aprobados</span><strong>${approvedPartners.size}</strong><small>Listos para actualizar</small></article><article><span>Períodos del Excel</span><strong>${periods.join(" · ") || "—"}</strong><small>Se toma el trimestre y año del nombre de cada hoja</small></article><article><span>Control</span><strong>Manual</strong><small>Cada aliado requiere aprobación</small></article>${repeatedTables.length ? `<article><span>Tablas repetidas</span><strong>${repeatedTables[0].bloques_ventas}</strong><small>Se usa la tabla de fila ${repeatedTables[0].bloque_ventas} según el origen seleccionado.</small></article>` : ""}`;
-  $("#applyApproved").hidden = !approvedPartners.size;
-  $("#importList").innerHTML = importedPartners.map((partner) => {
+  $("#importSummary").innerHTML = `<article><span>Pendientes</span><strong>${pending.length}</strong><small>Aliados por actualizar</small></article><article><span>Actualizados</span><strong>${updated.length}</strong><small>Confirmados en Google Sheets</small></article><article><span>Períodos del Excel</span><strong>${periods.join(" · ") || "—"}</strong><small>Detectados en las hojas</small></article><article><span>Proceso</span><strong>Individual</strong><small>Un aliado a la vez, con confirmación</small></article>${repeatedTables.length ? `<article><span>Tablas repetidas</span><strong>${repeatedTables[0].bloques_ventas}</strong><small>Se usa la tabla de fila ${repeatedTables[0].bloque_ventas} según el origen seleccionado.</small></article>` : ""}`;
+
+  const card = (partner, isUpdated) => {
     const exists = existingPartners.some((item) => normalize(item.nombre) === partner.key);
     const valid = partner.periods.every((item) => item.modelos_coinciden);
-    return `<article class="import-card"><div><p class="eyebrow">${exists ? "ALIADO EXISTENTE" : "ALIADO NUEVO · SIN RESPONSABLE"}</p><h2>${escapeHtml(partner.nombre)}</h2>${valid ? "" : '<p class="import-mismatch">No se puede aprobar: los modelos no cuadran con RESUL. VENTAS.</p>'}${periodTable(partner.periods)}</div><button class="rebate-button ${approvedPartners.has(partner.key) ? "rebate-button--primary" : ""}" data-approve="${escapeHtml(partner.key)}" ${valid ? "" : "disabled"}>${approvedPartners.has(partner.key) ? "Aprobado para actualizar" : "Aprobar este aliado"}</button></article>`;
-  }).join("");
-  document.querySelectorAll("[data-approve]").forEach((button) => {
-    button.onclick = () => {
-      const key = button.dataset.approve;
-      approvedPartners.has(key) ? approvedPartners.delete(key) : approvedPartners.add(key);
-      render();
-    };
+    const busy = updatingPartners.has(partner.key);
+    const action = isUpdated
+      ? '<span class="import-complete">✓ Actualizado correctamente</span>'
+      : `<button class="rebate-button rebate-button--primary" data-update-partner="${escapeHtml(partner.key)}" ${valid && !busy ? "" : "disabled"}>${busy ? "Actualizando…" : "Actualizar aliado"}</button>`;
+    return `<article class="import-card ${isUpdated ? "import-card--complete" : ""}"><div class="import-card__content"><p class="eyebrow">${isUpdated ? "PROCESO COMPLETADO" : exists ? "ALIADO EXISTENTE" : "ALIADO NUEVO · SIN RESPONSABLE"}</p><h2>${escapeHtml(partner.nombre)}</h2>${valid ? "" : '<p class="import-mismatch">No se puede actualizar: los modelos no cuadran con RESUL. VENTAS.</p>'}${periodTable(partner.periods)}</div><div class="import-card__action">${action}</div></article>`;
+  };
+
+  $("#importList").innerHTML = `
+    ${pending.length ? `<section class="import-group"><div class="import-group__heading"><h2>Por actualizar</h2><span>${pending.length} pendiente(s)</span></div>${pending.map((partner) => card(partner, false)).join("")}</section>` : ""}
+    ${updated.length ? `<section class="import-group import-group--complete"><div class="import-group__heading"><h2>Ya actualizados</h2><span>${updated.length} completado(s)</span></div>${updated.map((partner) => card(partner, true)).join("")}</section>` : ""}
+    ${!importedPartners.length ? '<p class="dialog-help">Selecciona un archivo Excel para comenzar.</p>' : ""}
+  `;
+
+  document.querySelectorAll("[data-update-partner]").forEach((button) => {
+    button.onclick = () => updatePartner(button.dataset.updatePartner);
   });
+}
+
+async function updatePartner(key) {
+  const partner = importedPartners.find((item) => item.key === key);
+  if (!partner || updatedPartners.has(key) || updatingPartners.has(key)) return;
+  const valid = partner.periods.every((item) => item.modelos_coinciden);
+  if (!valid) return;
+
+  const periods = partner.periods.map((item) => item.periodo).join(", ");
+  if (!confirm(`¿Seguro que quieres actualizar la información de ${partner.nombre}?\n\nPeríodo(s): ${periods}\n\nEsta acción reemplazará sus metas y evaluaciones de esos períodos en Rebates.`)) return;
+
+  updatingPartners.add(key);
+  render();
+  setStatus(`Actualizando a ${partner.nombre} en Google Sheets…`);
+  try {
+    await api("importQuarterlyEvaluations", {
+      partners: [{ nombre: partner.nombre, periods: partner.periods }],
+    });
+    updatedPartners.add(key);
+    setStatus(`${partner.nombre} se actualizó correctamente. Puedes continuar con el siguiente aliado.`);
+  } catch (error) {
+    setStatus(`No se pudo actualizar a ${partner.nombre}: ${error.message}`, true);
+  } finally {
+    updatingPartners.delete(key);
+    render();
+  }
 }
 
 $("#workbookInput").onchange = async (event) => {
@@ -159,27 +196,16 @@ $("#workbookInput").onchange = async (event) => {
       partnersByName.set(key, partner);
     });
     importedPartners = [...partnersByName.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-    approvedPartners.clear();
+    updatedPartners.clear();
+    updatingPartners.clear();
     const periods = [...new Set(entries.map((entry) => entry.periodo))].sort();
     setStatus(`${importedPartners.length} aliado(s) listo(s) para revisión. Períodos detectados: ${periods.join(", ")}. Origen mensual: ${source === "latest" ? "última tabla" : "tabla principal"}.`);
     render();
   } catch (error) {
     importedPartners = [];
-    approvedPartners.clear();
+    updatedPartners.clear();
+    updatingPartners.clear();
     render();
-    setStatus(error.message, true);
-  }
-};
-
-$("#applyApproved").onclick = async () => {
-  if (!confirm(`¿Actualizar ${approvedPartners.size} aliado(s) aprobados? Esta operación reemplaza metas y evaluaciones de los períodos mostrados.`)) return;
-  try {
-    setStatus("Actualizando Google Sheets…");
-    await api("importQuarterlyEvaluations", { partners: importedPartners.filter((partner) => approvedPartners.has(partner.key)).map(({ nombre, periods }) => ({ nombre, periods })) });
-    setStatus("Actualización completada y sincronizada con Google Sheets.");
-    approvedPartners.clear();
-    render();
-  } catch (error) {
     setStatus(error.message, true);
   }
 };
