@@ -11,7 +11,7 @@ const QUARTER_MONTHS = {
 };
 let existingPartners = [];
 let importedPartners = [];
-let updatedPartners = new Set();
+let updatedPeriodsByPartner = new Map();
 let updatingPartners = new Set();
 
 const number = (value) => Number(value) || 0;
@@ -123,28 +123,48 @@ function periodTable(periods) {
   return `<div class="import-table-wrap"><table class="import-table"><thead><tr><th>Trimestre</th><th>Equipos comprados<br><small>RESUL. VENTAS / META VENTAS</small></th><th>Modelos detectados<br><small>sólo cantidades &gt; 0</small></th><th>Validación modelos<br><small>contra RESUL. VENTAS</small></th><th>Monto comprado en equipos<br><small>FAC. VENTA DRONES</small></th><th>Compra de refacciones<br><small>cumplido / meta 8 %</small></th><th>Demos pequeñas<br><small>cumplido / meta</small></th><th>Demos grandes<br><small>cumplido / meta</small></th><th>DJI Academy<br><small>cumplido / meta</small></th><th>Cartas firmadas<br><small>cumplido / meta</small></th><th>Rebate ganado<br><small>% REBATE del Excel · referencia</small></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+function eligiblePeriods(partner) {
+  return partner.periods.filter((item) => item.modelos_coinciden);
+}
+
+function updatedPeriods(partner) {
+  return updatedPeriodsByPartner.get(partner.key) || new Set();
+}
+
 function render() {
-  const pending = importedPartners.filter((partner) => !updatedPartners.has(partner.key));
-  const updated = importedPartners.filter((partner) => updatedPartners.has(partner.key));
+  const pending = importedPartners.filter((partner) => eligiblePeriods(partner).some((item) => !updatedPeriods(partner).has(item.periodo)));
+  const finished = importedPartners.filter((partner) => eligiblePeriods(partner).length > 0 && eligiblePeriods(partner).every((item) => updatedPeriods(partner).has(item.periodo)));
   const periods = [...new Set(importedPartners.flatMap((partner) => partner.periods.map((item) => item.periodo)))].sort();
   const repeatedTables = importedPartners.flatMap((partner) => partner.periods).filter((item) => item.bloques_ventas > 1);
+  const completedQuarterCount = [...updatedPeriodsByPartner.values()].reduce((sum, set) => sum + set.size, 0);
 
   $("#importSummary").hidden = !importedPartners.length;
-  $("#importSummary").innerHTML = `<article><span>Pendientes</span><strong>${pending.length}</strong><small>Aliados por actualizar</small></article><article><span>Actualizados</span><strong>${updated.length}</strong><small>Confirmados en Google Sheets</small></article><article><span>Períodos del Excel</span><strong>${periods.join(" · ") || "—"}</strong><small>Detectados en las hojas</small></article><article><span>Proceso</span><strong>Individual</strong><small>Un aliado a la vez, con confirmación</small></article>${repeatedTables.length ? `<article><span>Tablas repetidas</span><strong>${repeatedTables[0].bloques_ventas}</strong><small>Se usa la tabla de fila ${repeatedTables[0].bloque_ventas} según el origen seleccionado.</small></article>` : ""}`;
+  $("#importSummary").innerHTML = `<article><span>Por actualizar</span><strong>${pending.length}</strong><small>Aliados con trimestres válidos pendientes</small></article><article><span>Trimestres actualizados</span><strong>${completedQuarterCount}</strong><small>Confirmados en Google Sheets</small></article><article><span>Períodos del Excel</span><strong>${periods.length}</strong><small>${periods.join(" · ") || "—"}</small></article><article><span>Validación</span><strong>Por trimestre</strong><small>Los períodos que no coinciden se excluyen</small></article>${repeatedTables.length ? `<article><span>Tablas repetidas</span><strong>${repeatedTables[0].bloques_ventas}</strong><small>Se usa la tabla de fila ${repeatedTables[0].bloque_ventas} según el origen seleccionado.</small></article>` : ""}`;
 
-  const card = (partner, isUpdated) => {
+  const card = (partner, isFinished) => {
     const exists = existingPartners.some((item) => normalize(item.nombre) === partner.key);
-    const valid = partner.periods.every((item) => item.modelos_coinciden);
+    const validPeriods = eligiblePeriods(partner);
+    const done = updatedPeriods(partner);
+    const remainingValid = validPeriods.filter((item) => !done.has(item.periodo));
+    const mismatched = partner.periods.filter((item) => !item.modelos_coinciden);
     const busy = updatingPartners.has(partner.key);
-    const action = isUpdated
-      ? '<span class="import-complete">✓ Actualizado correctamente</span>'
-      : `<button class="rebate-button rebate-button--primary" data-update-partner="${escapeHtml(partner.key)}" ${valid && !busy ? "" : "disabled"}>${busy ? "Actualizando…" : "Actualizar aliado"}</button>`;
-    return `<article class="import-card ${isUpdated ? "import-card--complete" : ""}"><div class="import-card__content"><p class="eyebrow">${isUpdated ? "PROCESO COMPLETADO" : exists ? "ALIADO EXISTENTE" : "ALIADO NUEVO · SIN RESPONSABLE"}</p><h2>${escapeHtml(partner.nombre)}</h2>${valid ? "" : '<p class="import-mismatch">No se puede actualizar: los modelos no cuadran con RESUL. VENTAS.</p>'}${periodTable(partner.periods)}</div><div class="import-card__action">${action}</div></article>`;
+    const action = isFinished
+      ? '<span class="import-complete">✓ Trimestres coincidentes actualizados</span>'
+      : remainingValid.length
+        ? `<button class="rebate-button rebate-button--primary" data-update-partner="${escapeHtml(partner.key)}" ${busy ? "disabled" : ""}>${busy ? "Actualizando…" : "Actualizar trimestres coincidentes"}</button>`
+        : '<span class="import-mismatch">Sin trimestres válidos para actualizar</span>';
+    const mismatchNote = mismatched.length
+      ? `<p class="import-mismatch">Se omiten por validación: ${mismatched.map((item) => escapeHtml(item.periodo)).join(", ")}. Los modelos detectados no coinciden con RESUL. VENTAS.</p>`
+      : "";
+    const progressNote = done.size
+      ? `<p class="import-match">Ya actualizados: ${[...done].map(escapeHtml).join(", ")}</p>`
+      : "";
+    return `<article class="import-card ${isFinished ? "import-card--complete" : ""}"><div class="import-card__content"><p class="eyebrow">${isFinished ? "PROCESO COMPLETADO" : exists ? "ALIADO EXISTENTE" : "ALIADO NUEVO · SIN RESPONSABLE"}</p><h2>${escapeHtml(partner.nombre)}</h2>${progressNote}${mismatchNote}${periodTable(partner.periods)}</div><div class="import-card__action">${action}</div></article>`;
   };
 
   $("#importList").innerHTML = `
-    ${pending.length ? `<section class="import-group"><div class="import-group__heading"><h2>Por actualizar</h2><span>${pending.length} pendiente(s)</span></div>${pending.map((partner) => card(partner, false)).join("")}</section>` : ""}
-    ${updated.length ? `<section class="import-group import-group--complete"><div class="import-group__heading"><h2>Ya actualizados</h2><span>${updated.length} completado(s)</span></div>${updated.map((partner) => card(partner, true)).join("")}</section>` : ""}
+    ${pending.length ? `<section class="import-group"><div class="import-group__heading"><h2>Por actualizar</h2><span>${pending.length} aliado(s)</span></div>${pending.map((partner) => card(partner, false)).join("")}</section>` : ""}
+    ${finished.length ? `<section class="import-group import-group--complete"><div class="import-group__heading"><h2>Ya actualizados</h2><span>${finished.length} aliado(s)</span></div>${finished.map((partner) => card(partner, true)).join("")}</section>` : ""}
     ${!importedPartners.length ? '<p class="dialog-help">Selecciona un archivo Excel para comenzar.</p>' : ""}
   `;
 
@@ -155,22 +175,25 @@ function render() {
 
 async function updatePartner(key) {
   const partner = importedPartners.find((item) => item.key === key);
-  if (!partner || updatedPartners.has(key) || updatingPartners.has(key)) return;
-  const valid = partner.periods.every((item) => item.modelos_coinciden);
-  if (!valid) return;
+  if (!partner || updatingPartners.has(key)) return;
+  const done = updatedPeriods(partner);
+  const periodsToUpdate = eligiblePeriods(partner).filter((item) => !done.has(item.periodo));
+  if (!periodsToUpdate.length) return;
 
-  const periods = partner.periods.map((item) => item.periodo).join(", ");
-  if (!confirm(`¿Seguro que quieres actualizar la información de ${partner.nombre}?\n\nPeríodo(s): ${periods}\n\nEsta acción reemplazará sus metas y evaluaciones de esos períodos en Rebates.`)) return;
+  const periodNames = periodsToUpdate.map((item) => item.periodo);
+  if (!confirm(`¿Seguro que quieres actualizar la información de ${partner.nombre}?\n\nSe actualizarán únicamente estos trimestres validados: ${periodNames.join(", ")}.\n\nLos trimestres cuyos modelos no coinciden con RESUL. VENTAS se dejarán sin modificar.`)) return;
 
   updatingPartners.add(key);
   render();
-  setStatus(`Actualizando a ${partner.nombre} en Google Sheets…`);
+  setStatus(`Actualizando ${partner.nombre} (${periodNames.join(", ")}) en Google Sheets…`);
   try {
     await api("importQuarterlyEvaluations", {
-      partners: [{ nombre: partner.nombre, periods: partner.periods }],
+      partners: [{ nombre: partner.nombre, periods: periodsToUpdate }],
     });
-    updatedPartners.add(key);
-    setStatus(`${partner.nombre} se actualizó correctamente. Puedes continuar con el siguiente aliado.`);
+    const nextDone = new Set(done);
+    periodNames.forEach((period) => nextDone.add(period));
+    updatedPeriodsByPartner.set(key, nextDone);
+    setStatus(`${partner.nombre}: ${periodNames.join(", ")} actualizado(s) correctamente.`);
   } catch (error) {
     setStatus(`No se pudo actualizar a ${partner.nombre}: ${error.message}`, true);
   } finally {
@@ -196,7 +219,7 @@ $("#workbookInput").onchange = async (event) => {
       partnersByName.set(key, partner);
     });
     importedPartners = [...partnersByName.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-    updatedPartners.clear();
+    updatedPeriodsByPartner.clear();
     updatingPartners.clear();
     const periods = [...new Set(entries.map((entry) => entry.periodo))].sort();
     setStatus(`${importedPartners.length} aliado(s) listo(s) para revisión. Períodos detectados: ${periods.join(", ")}. Origen mensual: ${source === "latest" ? "última tabla" : "tabla principal"}.`);
