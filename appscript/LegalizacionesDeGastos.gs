@@ -476,7 +476,7 @@ function lgPrepareWriteFields_(tableId, input, optionalNames) {
         output[name] = [{ file_token: value.file_token }];
       } else {
         var textValue = String(value);
-        if (textValue.replace(/^\\uFEFF/, '').trim().charAt(0) === '<') {
+        if (textValue.replace(/^\uFEFF/, '').trim().charAt(0) === '<') {
           var xmlBytes = Utilities.newBlob(textValue, 'application/xml', 'factura.xml').getBytes();
           var xmlToken = lgUploadMedia_('factura.xml', 'application/xml', xmlBytes, false);
           output[name] = [{ file_token: xmlToken }];
