@@ -7,6 +7,21 @@ const state = { expenses: [], partners: [], activeId: null, editingId: null, pen
 const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseOwner','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
+function dateForInput(value) {
+  if (!value) return '';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0,10);
+  if (/^\d{10,13}$/.test(raw)) {
+    let stamp = Number(raw);
+    if (stamp < 1000000000000) stamp *= 1000;
+    const date = new Date(stamp);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0,10);
+  }
+  const dmy = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return dmy[3] + '-' + dmy[2].padStart(2,'0') + '-' + dmy[1].padStart(2,'0');
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0,10);
+}
 function formatDate(value) { if (!value) return '-'; const match=String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/); if (match) return `${match[3]}-${match[2]}-${match[1]}`; const date=new Date(value); if (Number.isNaN(date.getTime())) return String(value).split('T')[0]; return `${String(date.getDate()).padStart(2,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${date.getFullYear()}`; }
 function createId(prefix = 'SAL') { return `${prefix}-${crypto.randomUUID()}`.toUpperCase(); }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c])); }
@@ -63,10 +78,10 @@ function normalizeInvoice(record) {
     supportPath:record?.supportPath || (!String(support).startsWith('http') ? support : ''),
     supportKind:record?.supportKind || 'pdf',
     requiresReceipt:Boolean(record?.requiresReceipt),
-    receiptUrl:record?.receiptUrl || baseValue(f,'Recibo_firmado',''),
-    receiptPath:record?.receiptPath || '',
-    rutUrl:record?.rutUrl || baseValue(f,'RUT_proveedor',''),
-    rutPath:record?.rutPath || '',
+    receiptUrl:record?.receiptUrl || (String(baseValue(f,'Recibo_firmado','')).startsWith('http') ? baseValue(f,'Recibo_firmado','') : ''),
+    receiptPath:record?.receiptPath || (!String(baseValue(f,'Recibo_firmado','')).startsWith('http') ? baseValue(f,'Recibo_firmado','') : ''),
+    rutUrl:record?.rutUrl || (String(baseValue(f,'RUT_proveedor','')).startsWith('http') ? baseValue(f,'RUT_proveedor','') : ''),
+    rutPath:record?.rutPath || (!String(baseValue(f,'RUT_proveedor','')).startsWith('http') ? baseValue(f,'RUT_proveedor','') : ''),
     supportId:record?.supportId || '', receiptId:record?.receiptId || '', rutId:record?.rutId || ''
   };
 }
@@ -135,7 +150,7 @@ function showExpenseModal(id = null) {
   elements.expenseModalTitle.textContent = item ? 'Editar salida' : 'Nueva salida';
   ['Name','Owner','Identification','Role','CostCenter','Route','Date','Destination','Status','Notes'].forEach((name) => {
     const key = name[0].toLowerCase() + name.slice(1);
-    elements['expense' + name].value = item?.[key] || (name === 'Date' ? today() : name === 'Status' ? 'Pendiente' : '');
+    elements['expense' + name].value = name === 'Date' ? (dateForInput(item?.date) || today()) : (item?.[key] || (name === 'Status' ? 'Pendiente' : ''));
   });
   elements.expenseOwner.value = item?.owner || profileName();
   elements.expensePartner.value = item?.partnerId || '';
@@ -193,6 +208,7 @@ function showPending(file, receipt = false) { if (!validate(file)) return; if (r
 function toggleReceiptRequirement() { if (!state.pendingSupport?.type.startsWith('image/')) return; state.pendingRequiresReceipt = !state.pendingRequiresReceipt; renderReceiptRequirement(); elements.supportStatus.textContent = `Factura: ${state.pendingSupport.name}${state.pendingRequiresReceipt ? ' · Soporte firmado activo' : ''}`; }
 function clearInvoiceForm() {
   state.pendingSupport = null; state.pendingReceipt = null; state.pendingRequiresReceipt = false;
+  state.pendingXmlText = ''; state.pendingXmlDetails = ''; state.pendingXmlTotal = null; state.pendingXmlRead = false;
   elements.invoicePhoto.value = ''; elements.invoiceSupport.value = ''; elements.invoiceXmlFile.value = ''; elements.cashReceipt.value = '';
   elements.supportPreview.hidden = true; elements.invoiceSourceStatus.textContent = 'Aún no has seleccionado el tipo de factura.';
   elements.invoiceXmlStatus.textContent = 'No se ha cargado XML.';
