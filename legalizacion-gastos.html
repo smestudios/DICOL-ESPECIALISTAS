@@ -94,10 +94,10 @@
         </div>
         <form class="cufe-form" id="expenseForm">
           <label
-            >Nombre / número de salida<input
+            >Motivo de la salida<input
               id="expenseName"
               type="text"
-              placeholder="Ej. Salida Medellín 001"
+              placeholder="Ej. Visita técnica a aliado en Palmira"
               required
           /></label>
           <label>Fecha<input id="expenseDate" type="date" /></label>
@@ -108,6 +108,7 @@
               readonly
               aria-describedby="expenseOwnerHelp"
           /><small class="cufe-field-help" id="expenseOwnerHelp">Se asigna automáticamente desde el perfil con el que iniciaste sesión.</small></label>
+          <label>Aliado<select id="expensePartner" required><option value="">Cargando aliados disponibles…</option></select><small class="cufe-field-help">Se consulta desde los aliados disponibles en DICOL; no se crea una tabla duplicada.</small></label>
           <label
             >Identificación<input
               id="expenseIdentification"
@@ -157,7 +158,9 @@
             >Estado<select id="expenseStatus">
               <option>Pendiente</option>
               <option>En proceso</option>
-              <option>Finalizada</option>
+              <option>Revisado</option>
+              <option>Denegado</option>
+              <option>Aprobado</option>
             </select></label
           >
           <label class="cufe-form__full"
@@ -246,17 +249,25 @@
           <section class="cufe-scan-info" aria-labelledby="invoiceDataTitle">
             <p class="cufe-step">Paso 2</p>
             <h3 id="invoiceDataTitle">Datos de Factura</h3>
-            <p class="cufe-field-help">Completa los datos que se llevan al Excel de legalización.</p>
+            <p class="cufe-field-help">Completa los datos de la factura. Los impuestos y el total se almacenan en sus columnas correspondientes de Lark.</p>
             <div class="cufe-form">
               <label class="cufe-form__full">Descripción C.O.<textarea id="invoiceDescription" rows="2" placeholder="Detalle del consumo o servicio según la factura"></textarea></label>
               <label>Fecha<input id="invoiceDate" type="date" /></label>
               <label>Medio de pago<select id="invoicePayment"><option>Tarjeta Débito</option><option>Tarjeta Crédito</option><option>Consignación bancaria</option><option>Efectivo</option><option>Otro</option></select></label>
               <label>No. Factura<input id="invoiceNumber" type="text" /></label>
-              <label>NIT<input id="invoiceNit" type="text" /></label>
+              <label>NIT proveedor<input id="invoiceNit" type="text" /></label>
+              <label class="cufe-form__full">CUFE<input id="invoiceCUFE" type="text" placeholder="Código único de factura electrónica" /></label>
               <label class="cufe-form__full">Nombre proveedor<input id="invoiceSupplier" type="text" /></label>
-              <label>Concepto<select id="invoiceConcept"><option>Alimentación</option><option>Hotel</option><option>Peajes y Parqueadero</option><option>Otros</option></select></label>
-              <label>Valor<input id="invoiceAmount" type="number" min="0" step="0.01" /></label>
-              <p class="cufe-field-help cufe-form__full">El consecutivo <strong>#</strong> se asigna automáticamente al exportar el Excel.</p>
+              <label>Concepto<select id="invoiceConcept"><option>Alimentación</option><option>Hospedaje</option><option>Lavandería</option><option>Combustible</option><option>Peajes</option><option>Otros</option><option>Parqueadero</option></select></label>
+              <label>Subtotal<input id="invoiceAmount" type="number" min="0" step="0.01" required /></label>
+              <label>Impuesto IVA<input id="invoiceIVA" type="number" min="0" step="0.01" value="0" /></label>
+              <label>Impuesto INC<input id="invoiceINC" type="number" min="0" step="0.01" value="0" /></label>
+              <label>Propina<input id="invoiceTip" type="number" min="0" step="0.01" value="0" /></label>
+              <label>Retención en la fuente<input id="invoiceWithholding" type="number" min="0" step="0.01" value="0" /></label>
+              <label>Noches de hospedaje<input id="invoiceNights" type="number" min="0" step="1" /></label>
+              <label>Número de personas<input id="invoicePeople" type="number" min="0" step="1" /></label>
+              <label>Total calculado<input id="invoiceTotal" type="number" readonly /></label>
+              <p class="cufe-field-help cufe-form__full">Total = Subtotal + IVA + INC + Propina − Retención en la fuente. La propina se registra únicamente cuando esté identificada en la factura.</p>
             </div>
             <div class="cufe-inline-actions">
               <button class="cufe-button cufe-button--primary" type="button" data-action="add-invoice">+ Agregar factura</button>
@@ -290,7 +301,7 @@
               type="button"
               data-action="finalize-expense"
             >
-              Finalizar salida
+              Generar documentos de cierre
             </button>
           </div>
         </div>
