@@ -49,7 +49,7 @@
 
     function log(label, value) {
       const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-      output.textContent += '\\n\\n' + label + '\\n' + text;
+      output.textContent += '\n\n' + label + '\n' + text;
     }
 
     async function callApi(action, data = {}) {
