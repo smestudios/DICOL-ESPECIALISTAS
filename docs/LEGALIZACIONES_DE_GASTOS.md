@@ -1,58 +1,165 @@
-# Configuración de Legalizaciones de Gastos
+# Legalizaciones de Gastos — Lark Base
 
-Esta integración es independiente de rebates. El archivo `appscript/LegalizacionesDeGastos.gs` se instala en un proyecto nuevo de Google Apps Script asociado a una hoja de cálculo nueva llamada **LEGALIZACIONES DE GASTOS**.
+## Arquitectura
 
-## 1. Preparar Google Sheets y Apps Script
+Este módulo utiliza **Lark Base como almacenamiento de salidas, gastos y soportes**. Firebase Authentication y Firestore se mantienen para validar la identidad, el perfil activo, el rol y el especialista responsable. El módulo ya no debe guardar legalizaciones en Google Sheets ni cargar soportes en GitHub.
 
-1. Cree una hoja de cálculo en Google Drive con el nombre **LEGALIZACIONES DE GASTOS**.
-2. Abra **Extensiones → Apps Script**, elimine el archivo de ejemplo y pegue `appscript/LegalizacionesDeGastos.gs`.
-3. En **Configuración del proyecto → Propiedades del script**, cree las propiedades siguientes:
-   - `FIREBASE_WEB_API_KEY`: la misma clave web que usa el proyecto Firebase.
-   - `GITHUB_OWNER`: organización o usuario propietario del repositorio de soportes.
-   - `GITHUB_REPO`: nombre del repositorio de soportes.
-   - `GITHUB_BRANCH`: normalmente `main`.
-   - `GITHUB_TOKEN`: token fino de GitHub descrito abajo.
-4. Ejecute `setupLegalizaciones` una vez y autorice el script. Crea la pestaña `Salidas`; cada salida genera una pestaña propia (`SAL_…`) y ésta se elimina al finalizar.
-5. En **Implementar → Nueva implementación → Aplicación web**, elija *Ejecutar como: yo* y *Quién tiene acceso: cualquier usuario*; la aplicación valida siempre el token Firebase enviado por el navegador. Copie la URL que termina en `/exec`.
-6. Pegue esa URL en `legalizacionesAppsScriptUrl` de `assets/scripts/config/dicol-config.js` y publique la página.
+La conexión es independiente de Rebates:
 
-> Después de cambiar `LegalizacionesDeGastos.gs`, vaya a **Implementar → Gestionar implementaciones → Editar**, seleccione **Nueva versión** y publique. Mantenga la misma implementación para conservar la URL `/exec`; de lo contrario, la página seguirá llamando el código anterior aunque el archivo del editor se haya guardado.
+- `appsScriptUrl`: conserva la URL del Apps Script original de DICOL. Se utiliza para consultar los aliados disponibles.
+- `legalizacionesAppsScriptUrl`: apunta al proyecto independiente **DICOL - API Legalizaciones Lark**.
+- `appscript/LegalizacionesDeGastos.gs`: backend que se instala en el proyecto Apps Script de Lark.
 
-> **Importante para Facturas.pdf:** la generación actual no depende de acciones nuevas de Apps Script. Al actualizar el frontend basta con desplegar la página; sólo publique Apps Script cuando cambie las funciones de carga, descarga o almacenamiento de soportes.
+No pegues este código en el Apps Script que alimenta Rebates.
 
-> **Error `"sha" wasn't supplied` al cargar un soporte:** significa que ya existe un archivo con esa misma ruta en GitHub (normalmente porque una carga anterior terminó en GitHub pero no alcanzó a guardar la factura en Sheets). La versión actualizada del script consulta el SHA y actualiza el archivo de forma segura; publique una nueva versión de Apps Script antes de reintentar. No borre manualmente la carpeta de GitHub: vuelva a cargar el mismo documento y el script la reconciliará.
+## 1. Tablas de Lark Base
 
-> **Comprobación de Facturas.pdf:** antes de descargar, confirme que cada foto tenga su archivo principal y que los soportes firmados obligatorios estén en verde. El generador primero intenta leer la URL del soporte y, si el repositorio es privado o el navegador no tiene acceso, usa la descarga autenticada de Apps Script. Por cada foto el orden es foto, soporte firmado y RUT. Si aparece un error, el mensaje indica la factura y el archivo concreto que no se pudo leer.
+Base de DICOL: `CYyWbE2C4aNMXksDY8ZjKOsEpTd`
 
-> **Relación inalterable de soportes:** cada factura tiene su propio ID `FAC-…` y cada archivo tiene además un ID estable (`SOP-…`, `REC-…` o `RUT-…`). La ruta GitHub se construye con ambos IDs, no con el nombre del archivo. Al seleccionar de nuevo un soporte o RUT, se reemplaza exactamente ese mismo adjunto; el PDF sólo lee las rutas registradas en la fila de esa factura de Sheets, por lo que nunca toma archivos de otra factura ni archivos antiguos con nombres parecidos. Durante la creación, el navegador descarga y valida cada archivo individualmente; si GitHub, Apps Script o un archivo fallan, el mensaje identifica la factura y el documento concreto.
+| Tabla | Table ID |
+|---|---|
+| LEGALIZACIONES | `tbl6we2N1zCLsu1S` |
+| GASTOS | `tblJCI9twQO4dXHp` |
 
-> **Error `"sha" wasn't supplied` al cargar un soporte:** significa que ya existe un archivo con esa misma ruta en GitHub (normalmente porque una carga anterior terminó en GitHub pero no alcanzó a guardar la factura en Sheets). La versión actualizada del script consulta el SHA y actualiza el archivo de forma segura; publique una nueva versión de Apps Script antes de reintentar. No borre manualmente la carpeta de GitHub: vuelva a cargar el mismo documento y el script la reconciliará.
+Los nombres de las columnas deben coincidir exactamente con los siguientes. No renombres los campos para que el código los encuentre.
 
-> **Comprobación de Facturas.pdf:** antes de descargar, confirme que cada foto tenga su archivo principal y que los soportes firmados obligatorios estén en verde. El generador descarga los archivos autenticado desde Apps Script, no desde enlaces públicos de GitHub, y los ordena por fecha; por cada foto el orden es foto, soporte firmado y RUT. Si aparece un error, el mensaje indica la factura y el archivo concreto que no se pudo leer.
+### LEGALIZACIONES
 
-> **Relación inalterable de soportes:** cada factura tiene su propio ID `FAC-…` y cada archivo tiene además un ID estable (`SOP-…`, `REC-…` o `RUT-…`). La ruta GitHub se construye con ambos IDs, no con el nombre del archivo. Al seleccionar de nuevo un soporte o RUT, se reemplaza exactamente ese mismo adjunto; el PDF sólo lee las rutas registradas en la fila de esa factura de Sheets, por lo que nunca toma archivos de otra factura ni archivos antiguos con nombres parecidos. Antes de crear el PDF, Apps Script verifica que puede leer cada ruta autenticada desde GitHub y muestra qué factura/documento falló si hay un permiso, ruta o archivo inválido.
+El backend valida que existan:
 
-> Un especialista sólo puede leer, editar o borrar las salidas cuyo `especialista_id` coincide con el `specialistId` firmado en sus custom claims Firebase. El navegador nunca elige ese ID.
+`ID_Legalizacion`, `Numero_legalizacion`, `Especialista_ID`, `Motivo`, `Fecha`, `Responsable`, `Identificacion`, `Cargo`, `Centro_costo`, `Ruta`, `Tipo`, `Anticipo`, `Destino`, `Estado`, `Observaciones`, `Aliado`, `Aliado_ID`.
 
-### Dónde se guardan las salidas
+- `ID_Legalizacion`: texto, identificador interno único.
+- `Numero_legalizacion`: texto; el Apps Script genera el consecutivo.
+- `Especialista_ID`: texto; lo establece el backend desde el perfil Firebase.
+- `Fecha`: fecha.
+- `Anticipo`: número.
+- `Estado`: selección única con los valores `Pendiente`, `En proceso`, `Revisado`, `Denegado`, `Aprobado`.
 
-Cada salida nueva asigna automáticamente como responsable el nombre del perfil Firebase con el que se inició sesión; el campo no se diligencia manualmente. Cada vez que se pulsa **Guardar salida**, Apps Script crea o actualiza una fila en la pestaña **`Salidas`** del archivo de Google Sheets al que está vinculado el proyecto de Apps Script publicado. Las facturas de esa salida se guardan en la pestaña `SAL_…` indicada por la columna `hoja`. No se guardan en el repositorio de esta página ni en los archivos de `EJEMPLO TERMINADO`.
+### GASTOS
 
-La página verifica la salida con una lectura inmediata después de guardarla. Si no puede encontrarla, muestra un error en pantalla y no afirma que fue guardada. Si el mensaje indica que no se pudo verificar, confirme que la URL `/exec` configurada corresponde al Apps Script vinculado a la hoja **LEGALIZACIONES DE GASTOS**, y publique una nueva versión.
+El backend valida que existan:
 
-## 2. Carpeta `Facturas` de GitHub
+`ID_Gasto`, `ID_Legalizacion`, `Fecha_factura`, `CUFE`, `Concepto`, `Descripcion`, `Numero_factura`, `NIT_proveedor`, `Proveedor`, `Medio_pago`, `Subtotal`, `Impto_IVA`, `Impuesto_INC`, `Propina`, `Valor_Rete_Fte`, `Total_calculado`, `Noches_hospedaje`, `Numero_personas`, `Estado_lectura_XML`, `Tipo_impuesto_detectado`, `XML_factura`, `Detalle_impuestos_XML`, `Total_XML`, `Diferencia_XML`, `Factura_PDF_o_imagen`, `Recibo_firmado`, `RUT_proveedor`.
 
-El script crea automáticamente rutas como `Facturas/<id-especialista>/<id-salida>/<id-factura>/`. No cree ni suba archivos manualmente: GitHub crea las carpetas virtuales al recibir el primer archivo y el script elimina todos los archivos de esa salida al finalizarla.
+Tipos que debes revisar:
 
-1. Cree un **fine-grained personal access token** en GitHub, limitado únicamente al repositorio de soportes.
-2. En *Repository permissions*, conceda sólo **Contents: Read and write**. No conceda permisos de administración, workflows ni organización.
-3. Guarde el token **únicamente** como `GITHUB_TOKEN` en las propiedades de Apps Script. Nunca lo ponga en HTML, JavaScript, Firebase ni en este repositorio.
-4. Mantenga el repositorio privado si las facturas contienen información sensible. El enlace queda registrado en Sheets y la descarga para generar el PDF pasa por Apps Script con la sesión Firebase validada; el navegador no recibe el token de GitHub.
+- `Factura_PDF_o_imagen`, `Recibo_firmado` y `RUT_proveedor`: **Adjunto / Attachment**. El backend comprueba que las tres columnas sean de ese tipo.
+- `Fecha_factura`: fecha.
+- Importes, cantidades, noches y personas: número.
+- `Concepto`: selección única con `Alimentación`, `Hospedaje`, `Lavandería`, `Combustible`, `Peajes`, `Otros`, `Parqueadero`.
+- `Estado_lectura_XML`: selección única con `Coincide`, `Pendiente`, `Leído`, `Diferencia`, `Error XML`.
+- `Tipo_impuesto_detectado`: selección única con `IVA + INC`, `IVA`, `INC`, `Sin impuesto`, `Revisar XML`.
 
-## Flujo final
+**Campo recomendado adicional:** crea en GASTOS la columna `Requiere_recibo_firmado` tipo casilla de verificación (Checkbox). El frontend la guarda para recordar, después de recargar, qué fotos requieren recibo firmado. Es opcional para el backend; sin ella, esa marca no persistirá al volver a entrar.
 
-- `Legalizaciones.xlsx` se genera desde la plantilla institucional sin modificarla. Conserva la retícula, los bordes, el logo y las filas vacías de la plantilla; los totales permanecen al final del bloque. Si la salida tiene más facturas que las disponibles en la guía, agrega filas con el mismo formato antes de los totales. Las filas se ordenan por fecha.
-- `Facturas.pdf` usa exactamente el mismo orden. Las facturas PDF se copian como páginas PDF, por lo que su texto sigue seleccionable y copiable, sin añadirles una portada ni modificar su contenido.
-- Cada foto de factura recibe en la parte superior de su página un resumen de texto seleccionable con NIT, número de factura, valor total, proveedor, fecha, medio de pago, concepto y descripción. Si tiene soporte firmado o RUT, se insertan inmediatamente después de su foto, en ese orden, sin duplicar el resumen. Un PDF se copia tal cual y no recibe documentos auxiliares.
-- Primero se elige si la factura se cargará como foto o archivo PDF y luego se diligencian los datos que usa el Excel: descripción C.O., fecha, medio de pago, número de factura, NIT, nombre del proveedor, concepto y valor. Para una foto, el interruptor **Soporte firmado** se deja inactivo si el recibo ya tiene validez contable o se activa cuando necesita la firma del jefe. Sólo las activas muestran **+ Soporte** junto a **Eliminar**: queda gris mientras está pendiente y verde cuando el recibo firmado ya fue adjuntado. Todas las facturas cargadas como foto también permiten adjuntar opcionalmente **+ RUT**; en el PDF quedará después del soporte firmado.
-- Al pulsar **Finalizar salida** se solicitan los dos documentos antes de confirmar el borrado. Después de la confirmación se borran la pestaña de esa salida, las filas de control y todos sus archivos GitHub.
+## 2. Crear o configurar la aplicación de Lark
+
+En Lark Developer Console crea una aplicación personalizada para la integración de Legalizaciones (o utiliza la aplicación que ya creaste para este módulo).
+
+En **Permissions / Scopes**, habilita el permiso de Base:
+
+- **View, comment, edit and manage Base** — permiso de administración de Base (scope `bitable:app`).
+
+Este es el permiso mínimo funcional para la API que utiliza este backend: consultar filas, crear y actualizar registros, eliminar registros y trabajar con adjuntos de Base. No habilites permisos generales de Drive, Sheets, contactos ni administración de usuarios si no los necesitas para otra función.
+
+Después:
+
+1. Guarda los cambios de permisos y publica la versión de la aplicación, si Lark te solicita publicar para que los scopes entren en vigor.
+2. Instala/autoriza la aplicación en el mismo espacio de trabajo donde está la Base.
+3. En la Base de Legalizaciones abre el menú de opciones (`...`), entra a **More / Más** y selecciona **Add document app / Añadir aplicación de documento**.
+4. Selecciona la aplicación personalizada y concédele acceso de administración/edición a esa Base. La app debe estar agregada a la Base, además de tener el scope de API.
+
+> El permiso de API y el acceso de la aplicación a la Base son dos comprobaciones diferentes. Tener el scope habilitado no garantiza por sí solo que la aplicación ya pueda acceder a esa Base.
+
+## 3. Propiedades del proyecto Apps Script
+
+Abre el proyecto independiente **DICOL - API Legalizaciones Lark**. Ve a **Configuración del proyecto → Propiedades del script** y crea estas propiedades:
+
+| Propiedad | Valor |
+|---|---|
+| `LARK_APP_ID` | App ID de la aplicación personalizada en Lark Developer Console |
+| `LARK_APP_SECRET` | App Secret de esa misma aplicación |
+| `LARK_APP_TOKEN` | `CYyWbE2C4aNMXksDY8ZjKOsEpTd` |
+| `LARK_TABLE_LEGALIZACIONES` | `tbl6we2N1zCLsu1S` |
+| `LARK_TABLE_GASTOS` | `tblJCI9twQO4dXHp` |
+| `FIREBASE_WEB_API_KEY` | `apiKey` del archivo `assets/scripts/auth/firebase-config.js` del repositorio |
+
+Propiedades opcionales:
+
+- `FIREBASE_PROJECT_ID`: `dicol-especialistas` (el código usa este valor por defecto).
+- `LARK_API_BASE`: `https://open.larksuite.com` (es el valor por defecto para el espacio Lark configurado).
+
+**No guardes App Secret ni tokens en GitHub, HTML o JavaScript del navegador.** Déjalos únicamente en Script Properties. Si un App Secret anterior se compartió públicamente o en un repositorio, revócalo y genera uno nuevo en Lark.
+
+## 4. Instalar el código en Apps Script
+
+1. Abre el proyecto independiente **DICOL - API Legalizaciones Lark**.
+2. Abre el archivo `Code.gs` (o crea un archivo de script).
+3. Reemplaza el contenido con el código completo de [`appscript/LegalizacionesDeGastos.gs`](../appscript/LegalizacionesDeGastos.gs).
+4. Guarda el proyecto.
+5. En el selector de funciones, selecciona `setupLegalizaciones` y pulsa **Ejecutar**.
+6. Autoriza los permisos que solicita Google Apps Script para realizar solicitudes HTTP externas.
+7. Revisa el registro de ejecución. Si todo está bien debe aparecer: `Conexión y campos verificados.`
+
+La función `setupLegalizaciones` comprueba las propiedades, las dos tablas, los nombres de columnas obligatorios y el tipo Adjunto de las tres columnas de archivos. Si da error, corrige el permiso o el nombre/tipo indicado y vuelve a ejecutarla.
+
+## 5. Implementar como aplicación web
+
+En Apps Script:
+
+1. **Implementar → Nueva implementación → Aplicación web**.
+2. Ejecutar como: **Yo** (la cuenta propietaria del proyecto).
+3. Quién tiene acceso: **Cualquier usuario** para que la página web pueda llegar al endpoint. La API no confía en una petición anónima: valida el token Firebase y el perfil activo antes de ejecutar cada acción.
+4. Implementa y copia la URL que termina en `/exec`.
+
+La URL actual está configurada en `legalizacionesAppsScriptUrl` dentro de `assets/scripts/config/dicol-config.js`. Si conservas la misma implementación, entra a **Implementar → Gestionar implementaciones → Editar → Nueva versión**; así mantienes la URL. Si creas una implementación diferente, actualiza únicamente `legalizacionesAppsScriptUrl`. **No cambies `appsScriptUrl`**, porque es la conexión original para consultar aliados DICOL.
+
+## 6. Firebase y permisos por especialista
+
+El backend consulta el documento `users/{uid}` en Firestore, usando el mismo proyecto Firebase del login. El perfil debe tener:
+
+- `active: true`.
+- `role`: `ADMIN` o `ESPECIALISTA` (también se aceptan `admin`, `administrador` y `specialist`).
+- Para especialista: un identificador en `specialistId` (también se reconocen variantes `specialist_id`, `especialistaId`, `especialista_id`, `Especialista_ID` o `idEspecialista`).
+
+El administrador puede consultar todas las salidas. El especialista sólo puede consultar y modificar las salidas cuyo `Especialista_ID` en Lark coincide con su ID de especialista de Firestore. El navegador no decide ese identificador: lo toma el backend del perfil validado.
+
+## 7. Qué hace este backend
+
+Acciones que reconoce el endpoint y que utiliza el frontend:
+
+- `getVersion`, `listExpenses`
+- `saveExpense`, `saveInvoice`
+- `uploadSupport`, `downloadSupport`
+- `attachReceipt`, `attachRut`
+- `deleteInvoice`, `deleteExpense`
+
+Los PDF, fotos y documentos se suben a Lark como archivos adjuntos de la Base. El XML leído se conserva en el campo de texto `XML_factura`. El consecutivo `Numero_legalizacion` se asigna desde Apps Script bajo bloqueo para evitar duplicados por guardados simultáneos.
+
+Eliminar una salida elimina sus registros de LEGALIZACIONES y los gastos asociados de GASTOS. La eliminación del registro quita sus referencias a los adjuntos en la Base; no debe interpretarse como garantía de purga física inmediata de todos los objetos del almacenamiento de Lark.
+
+## 8. Prueba recomendada
+
+Después de publicar:
+
+1. Entra a DICOL Especialistas y abre Legalización de Gastos.
+2. Comprueba que carguen los aliados desde el listado DICOL.
+3. Crea una salida de prueba y confirma que aparece en la tabla LEGALIZACIONES.
+4. Agrega una factura PDF y luego una foto de prueba. Confirma que se crean filas en GASTOS y que los soportes aparecen como adjuntos de Lark.
+5. Cierra y vuelve a abrir la página. Comprueba que la salida, las facturas y los adjuntos siguen visibles.
+6. Descarga el Excel y el PDF de facturas.
+7. Prueba con una cuenta especialista y confirma que no pueda ver las salidas de otro especialista.
+
+No hagas las primeras pruebas con soportes reales contables ni con salidas que debas conservar. Valida primero con registros de prueba.
+
+## 9. Diagnóstico rápido
+
+- **Acción no permitida:** asegúrate de haber publicado la nueva versión de Apps Script; el código nuevo contiene todos los nombres de acción enumerados en la sección 7.
+- **Lark API rechazó una solicitud / 99991663 o permiso denegado:** revisa el scope de Base, que la aplicación esté publicada/instalada y que haya sido agregada a la Base con acceso de administración.
+- **No se pudo obtener tenant_access_token:** revisa App ID, App Secret, instalación de la app y estado de publicación.
+- **Falta una columna:** conserva los nombres exactos de los campos descritos arriba.
+- **La columna debe tener tipo Adjunto:** cambia el tipo de las tres columnas de soportes; no las conviertas en texto.
+- **Perfil Firebase no autorizado:** revisa `active`, `role` y `specialistId` en `users/{uid}`.
+- **No cargan los aliados:** revisa por separado el Apps Script original de DICOL configurado en `appsScriptUrl`; esa consulta no se migra a Lark.
+
