@@ -57,11 +57,11 @@ Tipos que debes revisar:
 
 En Lark Developer Console crea una aplicación personalizada para la integración de Legalizaciones (o utiliza la aplicación que ya creaste para este módulo).
 
-En **Permissions / Scopes**, habilita el permiso de Base:
+En **Permissions / Scopes**, busca y habilita este permiso:
 
-- **View, comment, edit and manage Base** — permiso de administración de Base (scope `bitable:app`).
+- **View, comment, edit and manage Base** — scope técnico `bitable:app`.
 
-Este es el permiso mínimo funcional para la API que utiliza este backend: consultar filas, crear y actualizar registros, eliminar registros y trabajar con adjuntos de Base. No habilites permisos generales de Drive, Sheets, contactos ni administración de usuarios si no los necesitas para otra función.
+Este permiso cubre las operaciones de tablas, registros y adjuntos de Base que utiliza el backend. La API de carga y descarga de medios también admite `bitable:app` como permiso válido; no es necesario abrir permisos generales de Drive, Sheets, contactos ni administración de usuarios para este flujo. <https://open.larksuite.com/document/server-docs/docs/bitable-v1/bitable-overview> <https://open.larksuite.com/document/server-docs/docs/drive-v1/media/upload_all> <https://open.larksuite.com/document/server-docs/docs/drive-v1/media/introduction>
 
 Después:
 
@@ -123,13 +123,13 @@ El backend consulta el documento `users/{uid}` en Firestore, usando el mismo pro
 - `role`: `ADMIN` o `ESPECIALISTA` (también se aceptan `admin`, `administrador` y `specialist`).
 - Para especialista: un identificador en `specialistId` (también se reconocen variantes `specialist_id`, `especialistaId`, `especialista_id`, `Especialista_ID` o `idEspecialista`).
 
-El administrador puede consultar todas las salidas. El especialista sólo puede consultar y modificar las salidas cuyo `Especialista_ID` en Lark coincide con su ID de especialista de Firestore. El navegador no decide ese identificador: lo toma el backend del perfil validado.
+El administrador puede consultar y administrar todas las salidas. El especialista sólo puede consultar y modificar las salidas cuyo `Especialista_ID` en Lark coincide con su ID de especialista de Firestore. El navegador no decide ese identificador: lo toma el backend del perfil validado. Como la cuenta ADMIN de DICOL no tiene `specialistId`, el backend bloquea la creación de una salida desde esa cuenta para no guardar registros sin responsable; las nuevas salidas deben crearse desde la sesión ESPECIALISTA mientras no añadamos un selector de asignación para ADMIN.
 
 ## 7. Qué hace este backend
 
 Acciones que reconoce el endpoint y que utiliza el frontend:
 
-- `getVersion`, `listExpenses`
+- `getVersion`, `testLark`, `listExpenses`
 - `saveExpense`, `saveInvoice`
 - `uploadSupport`, `downloadSupport`
 - `attachReceipt`, `attachRut`
