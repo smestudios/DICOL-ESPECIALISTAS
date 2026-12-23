@@ -3,8 +3,8 @@ import { DICOL_CONFIG } from '../config/dicol-config.js';
 const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
-const state = { expenses: [], partners: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
-const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseOwner','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
+const state = { expenses: [], partners: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
+const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseOwner','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function formatDate(value) { if (!value) return '-'; const match=String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/); if (match) return `${match[3]}-${match[2]}-${match[1]}`; const date=new Date(value); if (Number.isNaN(date.getTime())) return String(value).split('T')[0]; return `${String(date.getDate()).padStart(2,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${date.getFullYear()}`; }
@@ -193,8 +193,9 @@ function showPending(file, receipt = false) { if (!validate(file)) return; if (r
 function toggleReceiptRequirement() { if (!state.pendingSupport?.type.startsWith('image/')) return; state.pendingRequiresReceipt = !state.pendingRequiresReceipt; renderReceiptRequirement(); elements.supportStatus.textContent = `Factura: ${state.pendingSupport.name}${state.pendingRequiresReceipt ? ' · Soporte firmado activo' : ''}`; }
 function clearInvoiceForm() {
   state.pendingSupport = null; state.pendingReceipt = null; state.pendingRequiresReceipt = false;
-  elements.invoicePhoto.value = ''; elements.invoiceSupport.value = ''; elements.cashReceipt.value = '';
+  elements.invoicePhoto.value = ''; elements.invoiceSupport.value = ''; elements.invoiceXmlFile.value = ''; elements.cashReceipt.value = '';
   elements.supportPreview.hidden = true; elements.invoiceSourceStatus.textContent = 'Aún no has seleccionado el tipo de factura.';
+  elements.invoiceXmlStatus.textContent = 'No se ha cargado XML.';
   renderReceiptRequirement();
   ['invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal'].forEach((id) => { if (elements[id]) elements[id].value = ''; });
   ['invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id) => { if (elements[id]) elements[id].value = '0'; });
@@ -202,6 +203,76 @@ function clearInvoiceForm() {
 }
 function base64(bytes) { let binary = ''; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(binary); }
 async function upload(file, expenseId, invoiceId, kind, attachmentId) { const content = await file.arrayBuffer(); return api('uploadSupport', { expenseId, invoiceId, kind, attachmentId, fileName:file.name, mimeType:file.type || 'application/octet-stream', base64:base64(new Uint8Array(content)) }); }
+function xmlNodes(xml,name) {
+  return [...xml.getElementsByTagName('*')].filter((node)=>node.localName===name);
+}
+function xmlValue(node,name) {
+  return [...(node?.getElementsByTagName('*') || [])].find((item)=>item.localName===name)?.textContent?.trim() || '';
+}
+function xmlFirst(xml,name) { return xmlNodes(xml,name).map((node)=>node.textContent.trim()).find(Boolean) || ''; }
+function xmlMoney(value) {
+  const normalized=String(value || '').trim().replace(/,/g,'.');
+  const number=Number(normalized);
+  return Number.isFinite(number) ? number : 0;
+}
+function importInvoiceXml(raw) {
+  const xml=new DOMParser().parseFromString(raw,'application/xml');
+  if(xml.getElementsByTagName('parsererror').length) throw new Error('El archivo seleccionado no contiene un XML válido.');
+  const headerId=xmlFirst(xml,'ID');
+  const date=xmlFirst(xml,'IssueDate');
+  const cufe=xmlFirst(xml,'UUID');
+  const nit=xmlFirst(xml,'CompanyID');
+  const supplier=xmlFirst(xml,'RegistrationName');
+  const legalTotal=xmlNodes(xml,'LegalMonetaryTotal')[0];
+  const subtotal=xmlValue(legalTotal,'LineExtensionAmount') || xmlValue(legalTotal,'TaxExclusiveAmount') || xmlFirst(xml,'LineExtensionAmount') || xmlFirst(xml,'TaxExclusiveAmount');
+  const payable=xmlValue(legalTotal,'PayableAmount') || xmlFirst(xml,'PayableAmount');
+  let iva=0, inc=0;
+  const details=[];
+  xmlNodes(xml,'TaxSubtotal').forEach((node)=>{
+    const scheme=xmlNodes(node,'TaxScheme').find((item)=>item.parentElement===node || node.contains(item));
+    const code=xmlValue(scheme,'ID') || xmlValue(node,'ID');
+    const amount=xmlMoney(xmlValue(node,'TaxAmount'));
+    if(code==='01') iva+=amount;
+    if(code==='04') inc+=amount;
+    if(amount) details.push((code || 'Impuesto')+': '+amount.toFixed(2));
+  });
+  let tip=0;
+  xmlNodes(xml,'AllowanceCharge').forEach((node)=>{
+    const reason=xmlValue(node,'AllowanceChargeReason')+' '+xmlValue(node,'AllowanceChargeReasonCode');
+    const charge=xmlValue(node,'ChargeIndicator').toLowerCase()==='true';
+    const amount=xmlMoney(xmlValue(node,'Amount'));
+    if(charge && /propina|gratificaci[oó]n/i.test(reason)) tip+=amount;
+  });
+  if(headerId) elements.invoiceNumber.value=headerId;
+  if(date) elements.invoiceDate.value=date;
+  if(cufe) elements.invoiceCUFE.value=cufe;
+  if(nit) elements.invoiceNit.value=nit;
+  if(supplier) elements.invoiceSupplier.value=supplier;
+  if(subtotal) elements.invoiceAmount.value=xmlMoney(subtotal).toFixed(2);
+  elements.invoiceIVA.value=iva.toFixed(2);
+  elements.invoiceINC.value=inc.toFixed(2);
+  if(tip>0) elements.invoiceTip.value=tip.toFixed(2);
+  updateInvoiceTotal();
+  state.pendingXmlText=raw;
+  state.pendingXmlDetails=details.join(' | ');
+  state.pendingXmlTotal=payable ? xmlMoney(payable) : null;
+  state.pendingXmlRead=true;
+  elements.invoiceXmlStatus.textContent='XML leído. Impuestos detectados: '+(iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto')+'. Verifica los valores antes de guardar.';
+}
+async function readInvoiceXml(file) {
+  if(!file) return;
+  if(file.size>MAX_SUPPORT_BYTES) return status('El XML supera el límite de 10 MB.',true);
+  try {
+    const raw=await file.text();
+    if(raw.length>100000) throw new Error('El XML supera 100.000 caracteres y no se puede guardar de forma segura en el campo de texto de Lark.');
+    importInvoiceXml(raw);
+    status('Se leyeron los datos disponibles del XML. Revisa los valores antes de agregar el gasto.');
+  } catch(error) {
+    state.pendingXmlText=''; state.pendingXmlDetails=''; state.pendingXmlTotal=null; state.pendingXmlRead=false;
+    elements.invoiceXmlStatus.textContent=error.message;
+    status(error.message,true);
+  }
+}
 function detectedTaxType(iva,inc) {
   if (iva > 0 && inc > 0) return 'IVA + INC';
   if (iva > 0) return 'IVA';
@@ -250,8 +321,12 @@ async function addInvoice() {
     Total_calculado:total,
     Noches_hospedaje:Number(elements.invoiceNights.value) || undefined,
     Numero_personas:Number(elements.invoicePeople.value) || undefined,
-    Estado_lectura_XML:'Pendiente',
-    Tipo_impuesto_detectado:detectedTaxType(iva,inc)
+    Estado_lectura_XML:state.pendingXmlRead ? 'Leído' : 'Pendiente',
+    Tipo_impuesto_detectado:state.pendingXmlRead ? (iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto') : detectedTaxType(iva,inc),
+    XML_factura:state.pendingXmlText || undefined,
+    Detalle_impuestos_XML:state.pendingXmlDetails || undefined,
+    Total_XML:state.pendingXmlTotal ?? undefined,
+    Diferencia_XML:state.pendingXmlTotal === null ? undefined : total - state.pendingXmlTotal
   };
   try {
     status('Subiendo soportes…');
@@ -578,5 +653,5 @@ async function exportInvoicesPdf() {
 }
 async function finalizeExpense() { const expense=activeExpense(); if (!expense || !expense.invoices.length) return status('Agrega al menos un gasto antes de generar el cierre.',true); if (!canDownloadDocuments(expense)) return; if (!confirm('Se generarán Legalizaciones.xlsx y Facturas.pdf. La salida y sus soportes permanecerán guardados en Lark.')) return; await exportExcel(); await exportInvoicesPdf(); }
 
-function bindActions() { ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal)); $('[data-action="create-expense"]').onclick=()=>showExpenseModal(); document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal)); $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal); $('[data-action="close-support-viewer"]').onclick=closeSupportViewer; $('[data-action="save-expense"]').onclick=saveExpense; $('[data-action="add-invoice"]').onclick=addInvoice; $('[data-action="clear-invoice"]').onclick=clearInvoiceForm; $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click(); $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click(); $('[data-action="remove-support"]').onclick=clearInvoiceForm; $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement; elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]); elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]); elements.cashReceipt.onchange=()=>{ const file=elements.cashReceipt.files[0]; if (!file) return; if (!validate(file)) return; state.pendingReceipt=file; addReceipt(state.receiptInvoiceId); }; elements.rutDocument.onchange=()=>{ const file=elements.rutDocument.files[0]; if (!file) return; if (!validate(file)) return; addRut(state.rutInvoiceId, file); }; $('[data-action="download-excel"]').onclick=exportExcel; $('[data-action="download-supports"]').onclick=exportInvoicesPdf; $('[data-action="finalize-expense"]').onclick=finalizeExpense; elements.search.oninput=renderExpenseList; elements.expenseList.onclick=(event)=>{const target=event.target.closest('[data-open],[data-edit],[data-delete]');if(!target)return;const id=target.dataset.open||target.dataset.edit||target.dataset.delete;if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}if(target.dataset.edit)showExpenseModal(id);if(target.dataset.delete)deleteExpense(id);};elements.invoiceTableWrap.onclick=(event)=>{const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;if(viewId){openInvoiceViewer(viewId);return;}const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;if(id)removeInvoice(id);}; }
+function bindActions() { ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal)); $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click(); elements.invoiceXmlFile.onchange=()=>readInvoiceXml(elements.invoiceXmlFile.files[0]); $('[data-action="create-expense"]').onclick=()=>showExpenseModal(); document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal)); $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal); $('[data-action="close-support-viewer"]').onclick=closeSupportViewer; $('[data-action="save-expense"]').onclick=saveExpense; $('[data-action="add-invoice"]').onclick=addInvoice; $('[data-action="clear-invoice"]').onclick=clearInvoiceForm; $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click(); $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click(); $('[data-action="remove-support"]').onclick=clearInvoiceForm; $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement; elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]); elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]); elements.cashReceipt.onchange=()=>{ const file=elements.cashReceipt.files[0]; if (!file) return; if (!validate(file)) return; state.pendingReceipt=file; addReceipt(state.receiptInvoiceId); }; elements.rutDocument.onchange=()=>{ const file=elements.rutDocument.files[0]; if (!file) return; if (!validate(file)) return; addRut(state.rutInvoiceId, file); }; $('[data-action="download-excel"]').onclick=exportExcel; $('[data-action="download-supports"]').onclick=exportInvoicesPdf; $('[data-action="finalize-expense"]').onclick=finalizeExpense; elements.search.oninput=renderExpenseList; elements.expenseList.onclick=(event)=>{const target=event.target.closest('[data-open],[data-edit],[data-delete]');if(!target)return;const id=target.dataset.open||target.dataset.edit||target.dataset.delete;if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}if(target.dataset.edit)showExpenseModal(id);if(target.dataset.delete)deleteExpense(id);};elements.invoiceTableWrap.onclick=(event)=>{const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;if(viewId){openInvoiceViewer(viewId);return;}const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;if(id)removeInvoice(id);}; }
 bindActions(); loadExpenses().catch((error)=>status(error.message));
