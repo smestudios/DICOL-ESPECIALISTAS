@@ -107,8 +107,9 @@
               type="text"
               readonly
               aria-describedby="expenseOwnerHelp"
-          /><small class="cufe-field-help" id="expenseOwnerHelp">Se asigna automáticamente desde el perfil con el que iniciaste sesión.</small></label>
+          /><small class="cufe-field-help" id="expenseOwnerHelp">Se asigna automáticamente desde el perfil con el que iniciaste sesión; en ADMIN se toma del especialista seleccionado.</small></label>
           <label>Aliado<select id="expensePartner" required><option value="">Cargando aliados disponibles…</option></select><small class="cufe-field-help">Se consulta desde los aliados disponibles en DICOL; no se crea una tabla duplicada.</small></label>
+          <label id="expenseSpecialistField" hidden>Especialista responsable<select id="expenseSpecialist" disabled><option value="">Cargando especialistas…</option></select><small class="cufe-field-help" id="expenseSpecialistHelp">Selecciona el especialista al que quedará asignada esta salida.</small></label>
           <label
             >Identificación<input
               id="expenseIdentification"
