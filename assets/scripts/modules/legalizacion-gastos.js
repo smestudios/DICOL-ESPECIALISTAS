@@ -3,8 +3,8 @@ import { DICOL_CONFIG } from '../config/dicol-config.js';
 const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
-const state = { expenses: [], partners: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
-const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseOwner','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
+const state = { expenses: [], partners: [], specialists: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
+const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function dateForInput(value) {
@@ -116,18 +116,24 @@ function normalizeExpense(record) {
     notes:baseValue(f,'Observaciones',record?.notes || ''),
     partnerId:baseValue(f,'Aliado_ID',record?.partnerId || ''),
     partnerName:baseValue(f,'Aliado',record?.partnerName || ''),
+    specialistId:baseValue(f,'Especialista_ID',record?.specialistId || ''),
     invoices:(record?.invoices || record?.gastos || []).map(normalizeInvoice)
   };
 }
+function isAdminSession() {
+  const role = String(state.session?.profile?.role || state.session?.profile?.rol || '').trim().toLowerCase();
+  return ['admin','administrador','administrador general'].includes(role);
+}
 async function loadPartners() {
   const url = DICOL_CONFIG.appsScriptUrl;
-  if (!url) throw new Error('No está configurada la fuente de aliados DICOL.');
+  if (!url) throw new Error('No está configurada la fuente maestra DICOL.');
   const token = await state.session.user.getIdToken();
   const response = await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'getData',data:{},idToken:token,requestId:crypto.randomUUID()})});
   const raw = await response.text();
   let payload;
-  try { payload = JSON.parse(raw); } catch (_) { throw new Error('La fuente de aliados no devolvió una respuesta válida.'); }
-  if (!response.ok || !payload.ok) throw new Error(payload.error || 'No se pudieron consultar los aliados de DICOL.');
+  try { payload = JSON.parse(raw); } catch (_) { throw new Error('La fuente maestra DICOL no devolvió una respuesta válida.'); }
+  if (!response.ok || !payload.ok) throw new Error(payload.error || 'No se pudieron consultar los aliados y especialistas de DICOL.');
+
   state.partners = (payload.data?.partners || [])
     .filter((partner) => String(partner.activo ?? partner.active ?? true).toLowerCase() !== 'false')
     .map((partner) => ({id:String(partner.id || partner.Aliado_ID || ''),name:String(partner.nombre || partner.name || partner.Aliado || '').trim()}))
@@ -136,6 +142,21 @@ async function loadPartners() {
   state.partners.forEach((partner) => elements.expensePartner.add(new Option(partner.name,partner.id)));
   elements.expensePartner.disabled = state.partners.length === 0;
   if (!state.partners.length) elements.expensePartner.add(new Option('No hay aliados disponibles',''));
+
+  state.specialists = (payload.data?.specialists || [])
+    .filter((person) => person.activo !== false && String(person.activo ?? true).toLowerCase() !== 'false')
+    .map((person) => ({id:String(person.id || person.Especialista_ID || ''),name:String(person.nombre || person.name || '').trim(),zone:String(person.zona || '')}))
+    .filter((person) => person.id && person.name);
+
+  elements.expenseSpecialist.replaceChildren(new Option('Selecciona un especialista',''));
+  state.specialists.forEach((person) => elements.expenseSpecialist.add(new Option(person.name + (person.zone ? ' · ' + person.zone : ''),person.id)));
+  if (isAdminSession()) {
+    elements.expenseSpecialist.disabled = state.specialists.length === 0;
+    elements.expenseSpecialistHelp.textContent = state.specialists.length
+      ? 'La salida quedará asignada al especialista seleccionado.'
+      : 'No se encontraron especialistas activos en el directorio maestro de DICOL.';
+  }
+  elements.expenseSpecialistField.hidden = !isAdminSession();
 }
 async function loadExpenses() {
   state.session = await window.dicolAuthReady;
@@ -158,12 +179,27 @@ function profileName() { return state.session?.profile?.displayName || state.ses
 function showExpenseModal(id = null) {
   state.editingId = id;
   const item = state.expenses.find((expense) => expense.id === id);
+  const admin = isAdminSession();
   elements.expenseModalTitle.textContent = item ? 'Editar salida' : 'Nueva salida';
   ['Name','Owner','Identification','Role','CostCenter','Route','Date','Destination','Status','Notes'].forEach((name) => {
     const key = name[0].toLowerCase() + name.slice(1);
     elements['expense' + name].value = name === 'Date' ? (dateForInput(item?.date) || today()) : (item?.[key] || (name === 'Status' ? 'Pendiente' : ''));
   });
-  elements.expenseOwner.value = item?.owner || profileName();
+  elements.expenseSpecialistField.hidden = !admin;
+  if (admin) {
+    const assignedId = item?.specialistId || '';
+    if (assignedId && ![...elements.expenseSpecialist.options].some((option) => option.value === assignedId)) {
+      elements.expenseSpecialist.add(new Option(item?.owner || 'Especialista asignado (histórico)', assignedId));
+    }
+    elements.expenseSpecialist.value = assignedId;
+    const assigned = state.specialists.find((person) => person.id === assignedId);
+    elements.expenseOwner.value = assigned?.name || item?.owner || '';
+    elements.expenseOwnerHelp.textContent = 'El responsable se toma del especialista seleccionado.';
+    if (!state.specialists.length && !assignedId) elements.expenseSpecialist.disabled = true;
+  } else {
+    elements.expenseOwner.value = item?.owner || profileName();
+    elements.expenseOwnerHelp.textContent = 'Se asigna automáticamente desde el perfil con el que iniciaste sesión.';
+  }
   elements.expensePartner.value = item?.partnerId || '';
   if (item?.partnerId && ![...elements.expensePartner.options].some((option) => option.value === item.partnerId)) {
     elements.expensePartner.add(new Option(item.partnerName || 'Aliado histórico',item.partnerId));
@@ -178,6 +214,7 @@ async function saveExpense() {
   const partnerId = elements.expensePartner.value;
   const partner = state.partners.find((item) => item.id === partnerId);
   if (!partnerId) return status('Selecciona un aliado disponible de DICOL antes de guardar.',true);
+  if (isAdminSession() && !elements.expenseSpecialist.value) return status('Selecciona el especialista responsable de esta salida.',true);
   const data = {
     ID_Legalizacion:state.editingId || createId(),
     Motivo:motivo,
@@ -193,8 +230,9 @@ async function saveExpense() {
     Estado:elements.expenseStatus.value,
     Observaciones:elements.expenseNotes.value.trim(),
     Aliado:partner?.name || elements.expensePartner.selectedOptions[0]?.textContent || '',
-    Aliado_ID:partnerId
-    // Especialista_ID y Numero_legalizacion se asignan exclusivamente en Apps Script.
+    Aliado_ID:partnerId,
+    Especialista_ID:isAdminSession() ? elements.expenseSpecialist.value : undefined
+    // ADMIN elige un especialista del directorio; Apps Script valida el ID. ESPECIALISTA se asigna por sesión.
   };
   try {
     const result = await duringUpdate('Guardando y verificando la salida…',async () => {
@@ -687,5 +725,5 @@ async function exportInvoicesPdf() {
 }
 async function finalizeExpense() { const expense=activeExpense(); if (!expense || !expense.invoices.length) return status('Agrega al menos un gasto antes de generar el cierre.',true); if (!canDownloadDocuments(expense)) return; if (!confirm('Se generarán Legalizaciones.xlsx y Facturas.pdf. La salida y sus soportes permanecerán guardados en Lark.')) return; await exportExcel(); await exportInvoicesPdf(); }
 
-function bindActions() { ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal)); $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click(); elements.invoiceXmlFile.onchange=()=>readInvoiceXml(elements.invoiceXmlFile.files[0]); $('[data-action="create-expense"]').onclick=()=>showExpenseModal(); document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal)); $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal); $('[data-action="close-support-viewer"]').onclick=closeSupportViewer; $('[data-action="save-expense"]').onclick=saveExpense; $('[data-action="add-invoice"]').onclick=addInvoice; $('[data-action="clear-invoice"]').onclick=clearInvoiceForm; $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click(); $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click(); $('[data-action="remove-support"]').onclick=clearInvoiceForm; $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement; elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]); elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]); elements.cashReceipt.onchange=()=>{ const file=elements.cashReceipt.files[0]; if (!file) return; if (!validate(file)) return; state.pendingReceipt=file; addReceipt(state.receiptInvoiceId); }; elements.rutDocument.onchange=()=>{ const file=elements.rutDocument.files[0]; if (!file) return; if (!validate(file)) return; addRut(state.rutInvoiceId, file); }; $('[data-action="download-excel"]').onclick=exportExcel; $('[data-action="download-supports"]').onclick=exportInvoicesPdf; $('[data-action="finalize-expense"]').onclick=finalizeExpense; elements.search.oninput=renderExpenseList; elements.expenseList.onclick=(event)=>{const target=event.target.closest('[data-open],[data-edit],[data-delete]');if(!target)return;const id=target.dataset.open||target.dataset.edit||target.dataset.delete;if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}if(target.dataset.edit)showExpenseModal(id);if(target.dataset.delete)deleteExpense(id);};elements.invoiceTableWrap.onclick=(event)=>{const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;if(viewId){openInvoiceViewer(viewId);return;}const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;if(id)removeInvoice(id);}; }
+function bindActions() { ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal)); $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click(); elements.invoiceXmlFile.onchange=()=>readInvoiceXml(elements.invoiceXmlFile.files[0]); $('[data-action="create-expense"]').onclick=()=>showExpenseModal(); document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal)); $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal); $('[data-action="close-support-viewer"]').onclick=closeSupportViewer; $('[data-action="save-expense"]').onclick=saveExpense; elements.expenseSpecialist.onchange=()=>{const person=state.specialists.find((item)=>item.id===elements.expenseSpecialist.value);if(person)elements.expenseOwner.value=person.name;}; $('[data-action="add-invoice"]').onclick=addInvoice; $('[data-action="clear-invoice"]').onclick=clearInvoiceForm; $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click(); $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click(); $('[data-action="remove-support"]').onclick=clearInvoiceForm; $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement; elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]); elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]); elements.cashReceipt.onchange=()=>{ const file=elements.cashReceipt.files[0]; if (!file) return; if (!validate(file)) return; state.pendingReceipt=file; addReceipt(state.receiptInvoiceId); }; elements.rutDocument.onchange=()=>{ const file=elements.rutDocument.files[0]; if (!file) return; if (!validate(file)) return; addRut(state.rutInvoiceId, file); }; $('[data-action="download-excel"]').onclick=exportExcel; $('[data-action="download-supports"]').onclick=exportInvoicesPdf; $('[data-action="finalize-expense"]').onclick=finalizeExpense; elements.search.oninput=renderExpenseList; elements.expenseList.onclick=(event)=>{const target=event.target.closest('[data-open],[data-edit],[data-delete]');if(!target)return;const id=target.dataset.open||target.dataset.edit||target.dataset.delete;if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}if(target.dataset.edit)showExpenseModal(id);if(target.dataset.delete)deleteExpense(id);};elements.invoiceTableWrap.onclick=(event)=>{const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;if(viewId){openInvoiceViewer(viewId);return;}const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;if(id)removeInvoice(id);}; }
 bindActions(); loadExpenses().catch((error)=>status(error.message));
