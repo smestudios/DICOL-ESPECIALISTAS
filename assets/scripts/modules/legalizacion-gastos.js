@@ -22,7 +22,15 @@ function dateForInput(value) {
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0,10);
 }
-function formatDate(value) { if (!value) return '-'; const match=String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/); if (match) return `${match[3]}-${match[2]}-${match[1]}`; const date=new Date(value); if (Number.isNaN(date.getTime())) return String(value).split('T')[0]; return `${String(date.getDate()).padStart(2,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${date.getFullYear()}`; }
+function formatDate(value) {
+  if (!value) return '-';
+  const normalized = dateForInput(value);
+  if (normalized) {
+    const parts = normalized.split('-');
+    return parts[2] + '-' + parts[1] + '-' + parts[0];
+  }
+  return String(value).split('T')[0];
+}
 function createId(prefix = 'SAL') { return `${prefix}-${crypto.randomUUID()}`.toUpperCase(); }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c])); }
 function currency(value) { return new Intl.NumberFormat('es-CO', { style:'currency', currency:'COP', maximumFractionDigits:0 }).format(Number(value || 0)); }
@@ -64,7 +72,7 @@ function normalizeInvoice(record) {
   const support = baseValue(f,'Factura_PDF_o_imagen',record?.supportUrl || record?.supportPath || '');
   return {
     id:baseValue(f,'ID_Gasto',record?.id || record?.record_id || ''),
-    date:baseValue(f,'Fecha_factura',record?.date || ''),
+    date:dateForInput(baseValue(f,'Fecha_factura',record?.date || '')) || baseValue(f,'Fecha_factura',record?.date || ''),
     number:baseValue(f,'Numero_factura',record?.number || ''),
     nit:baseValue(f,'NIT_proveedor',record?.nit || ''),
     supplier:baseValue(f,'Proveedor',record?.supplier || ''),
@@ -99,7 +107,7 @@ function normalizeExpense(record) {
     route:baseValue(f,'Ruta',record?.route || ''),
     legalizationType:baseValue(f,'Tipo',record?.legalizationType || ''),
     advance:Number(baseValue(f,'Anticipo',record?.advance || 0)) || 0,
-    date:baseValue(f,'Fecha',record?.date || ''),
+    date:dateForInput(baseValue(f,'Fecha',record?.date || '')) || baseValue(f,'Fecha',record?.date || ''),
     destination:baseValue(f,'Destino',record?.destination || ''),
     status:baseValue(f,'Estado',record?.status || 'Pendiente'),
     notes:baseValue(f,'Observaciones',record?.notes || ''),
