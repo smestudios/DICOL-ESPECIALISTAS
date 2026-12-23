@@ -501,7 +501,6 @@ function lgNextLegalizationNumber_() {
     if (groups && groups.length) maximum = Math.max(maximum, Number(groups[groups.length - 1]) || 0);
   });
   var next = maximum + 1;
-  PropertiesService.getScriptProperties().setProperty('LEGALIZACION_NUMERO_ULTIMO', String(next));
   return String(next);
 }
 
@@ -517,6 +516,7 @@ function lgSaveExpense_(session, data) {
     ? String(oldFields.Especialista_ID || '')
     : (session.role === 'specialist' ? session.specialistId : session.specialistId);
 
+  var nextNumber = existing ? String(oldFields.Numero_legalizacion || '') : lgNextLegalizationNumber_();
   var fields = {
     ID_Legalizacion: id,
     Motivo: String(data.Motivo || '').trim(),
@@ -534,7 +534,7 @@ function lgSaveExpense_(session, data) {
     Aliado: String(data.Aliado || ''),
     Aliado_ID: String(data.Aliado_ID || ''),
     Especialista_ID: specialistId,
-    Numero_legalizacion: existing ? String(oldFields.Numero_legalizacion || '') : lgNextLegalizationNumber_()
+    Numero_legalizacion: nextNumber
   };
   if (!fields.Motivo) throw new Error('Escribe el motivo de la salida antes de guardar.');
   if (!fields.Aliado_ID) throw new Error('Selecciona un aliado de DICOL antes de guardar.');
@@ -544,6 +544,7 @@ function lgSaveExpense_(session, data) {
 
   var payload = lgPrepareWriteFields_(tableId, fields, []);
   var saved = lgWriteRecord_(tableId, existing, payload);
+  if (!existing) PropertiesService.getScriptProperties().setProperty('LEGALIZACION_NUMERO_ULTIMO', fields.Numero_legalizacion);
   return { ID_Legalizacion: id, Numero_legalizacion: fields.Numero_legalizacion, record_id: saved.record_id || '' };
 }
 
