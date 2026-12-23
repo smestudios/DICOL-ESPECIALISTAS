@@ -19,7 +19,7 @@
  * la aplicación web ejecutándola como el propietario.
  */
 var LG = Object.freeze({
-  VERSION: '2.0.0',
+  VERSION: '2.1.0',
   API_BASE_DEFAULT: 'https://open.larksuite.com',
   FIREBASE_PROJECT_DEFAULT: 'dicol-especialistas',
   MAX_FILE_BYTES: 10 * 1024 * 1024,
