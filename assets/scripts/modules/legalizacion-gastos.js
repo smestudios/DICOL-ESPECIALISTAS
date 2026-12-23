@@ -3,7 +3,7 @@ import { DICOL_CONFIG } from '../config/dicol-config.js';
 const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
-const state = { expenses: [], partners: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
+const state = { expenses: [], partners: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
 const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseOwner','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
@@ -208,7 +208,7 @@ function showPending(file, receipt = false) { if (!validate(file)) return; if (r
 function toggleReceiptRequirement() { if (!state.pendingSupport?.type.startsWith('image/')) return; state.pendingRequiresReceipt = !state.pendingRequiresReceipt; renderReceiptRequirement(); elements.supportStatus.textContent = `Factura: ${state.pendingSupport.name}${state.pendingRequiresReceipt ? ' · Soporte firmado activo' : ''}`; }
 function clearInvoiceForm() {
   state.pendingSupport = null; state.pendingReceipt = null; state.pendingRequiresReceipt = false;
-  state.pendingXmlText = ''; state.pendingXmlDetails = ''; state.pendingXmlTotal = null; state.pendingXmlRead = false;
+  state.pendingXmlText = ''; state.pendingXmlDetails = ''; state.pendingXmlTotal = null; state.pendingXmlRead = false; state.pendingXmlNeedsReview = false;
   elements.invoicePhoto.value = ''; elements.invoiceSupport.value = ''; elements.invoiceXmlFile.value = ''; elements.cashReceipt.value = '';
   elements.supportPreview.hidden = true; elements.invoiceSourceStatus.textContent = 'Aún no has seleccionado el tipo de factura.';
   elements.invoiceXmlStatus.textContent = 'No se ha cargado XML.';
@@ -242,15 +242,18 @@ function importInvoiceXml(raw) {
   const legalTotal=xmlNodes(xml,'LegalMonetaryTotal')[0];
   const subtotal=xmlValue(legalTotal,'LineExtensionAmount') || xmlValue(legalTotal,'TaxExclusiveAmount') || xmlFirst(xml,'LineExtensionAmount') || xmlFirst(xml,'TaxExclusiveAmount');
   const payable=xmlValue(legalTotal,'PayableAmount') || xmlFirst(xml,'PayableAmount');
-  let iva=0, inc=0;
+  let iva=0, inc=0, rete=0, needsReview=false;
   const details=[];
   xmlNodes(xml,'TaxSubtotal').forEach((node)=>{
     const scheme=xmlNodes(node,'TaxScheme').find((item)=>item.parentElement===node || node.contains(item));
     const code=xmlValue(scheme,'ID') || xmlValue(node,'ID');
+    const taxName=xmlValue(scheme,'Name').toUpperCase();
     const amount=xmlMoney(xmlValue(node,'TaxAmount'));
-    if(code==='01') iva+=amount;
-    if(code==='04') inc+=amount;
-    if(amount) details.push((code || 'Impuesto')+': '+amount.toFixed(2));
+    if(code==='01' || taxName.includes('IVA')) iva+=amount;
+    else if(code==='04' || taxName.includes('INC')) inc+=amount;
+    else if(code==='06' || /RETERENTA|RETEFUENTE/.test(taxName)) rete+=amount;
+    else if(amount>0) needsReview=true;
+    if(amount) details.push((code || taxName || 'Impuesto')+': '+amount.toFixed(2));
   });
   let tip=0;
   xmlNodes(xml,'AllowanceCharge').forEach((node)=>{
@@ -268,12 +271,15 @@ function importInvoiceXml(raw) {
   elements.invoiceIVA.value=iva.toFixed(2);
   elements.invoiceINC.value=inc.toFixed(2);
   if(tip>0) elements.invoiceTip.value=tip.toFixed(2);
+  elements.invoiceWithholding.value=rete.toFixed(2);
   updateInvoiceTotal();
   state.pendingXmlText=raw;
   state.pendingXmlDetails=details.join(' | ');
   state.pendingXmlTotal=payable ? xmlMoney(payable) : null;
   state.pendingXmlRead=true;
-  elements.invoiceXmlStatus.textContent='XML leído. Impuestos detectados: '+(iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto')+'. Verifica los valores antes de guardar.';
+  state.pendingXmlNeedsReview=needsReview;
+  const taxLabel=needsReview?'Revisar XML':iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto';
+  elements.invoiceXmlStatus.textContent='XML leído. Impuestos detectados: '+taxLabel+'. Verifica los valores antes de guardar.';
 }
 async function readInvoiceXml(file) {
   if(!file) return;
@@ -284,7 +290,7 @@ async function readInvoiceXml(file) {
     importInvoiceXml(raw);
     status('Se leyeron los datos disponibles del XML. Revisa los valores antes de agregar el gasto.');
   } catch(error) {
-    state.pendingXmlText=''; state.pendingXmlDetails=''; state.pendingXmlTotal=null; state.pendingXmlRead=false;
+    state.pendingXmlText=''; state.pendingXmlDetails=''; state.pendingXmlTotal=null; state.pendingXmlRead=false; state.pendingXmlNeedsReview=false;
     elements.invoiceXmlStatus.textContent=error.message;
     status(error.message,true);
   }
@@ -338,7 +344,7 @@ async function addInvoice() {
     Noches_hospedaje:Number(elements.invoiceNights.value) || undefined,
     Numero_personas:Number(elements.invoicePeople.value) || undefined,
     Estado_lectura_XML:state.pendingXmlRead ? 'Leído' : 'Pendiente',
-    Tipo_impuesto_detectado:state.pendingXmlRead ? (iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto') : detectedTaxType(iva,inc),
+    Tipo_impuesto_detectado:state.pendingXmlNeedsReview ? 'Revisar XML' : state.pendingXmlRead ? (iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto') : detectedTaxType(iva,inc),
     XML_factura:state.pendingXmlText || undefined,
     Detalle_impuestos_XML:state.pendingXmlDetails || undefined,
     Total_XML:state.pendingXmlTotal ?? undefined,
