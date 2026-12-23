@@ -87,6 +87,7 @@ Abre el proyecto independiente **DICOL - API Legalizaciones Lark**. Ve a **Confi
 
 Propiedades opcionales:
 
+- `DICOL_MASTER_APPS_SCRIPT_URL`: URL `/exec` del Apps Script principal DICOL, que entrega el directorio oficial de especialistas y aliados. Si no se configura, el backend utiliza la URL principal de DICOL como valor predeterminado.
 - `FIREBASE_PROJECT_ID`: `dicol-especialistas` (el código usa este valor por defecto).
 - `LARK_API_BASE`: `https://open.larksuite.com` (es el valor por defecto para el espacio Lark configurado).
 
@@ -123,7 +124,7 @@ El backend consulta el documento `users/{uid}` en Firestore, usando el mismo pro
 - `role`: `ADMIN` o `ESPECIALISTA` (también se aceptan `admin`, `administrador` y `specialist`).
 - Para especialista: un identificador en `specialistId` (también se reconocen variantes `specialist_id`, `especialistaId`, `especialista_id`, `Especialista_ID` o `idEspecialista`).
 
-El administrador puede consultar y administrar todas las salidas. El especialista sólo puede consultar y modificar las salidas cuyo `Especialista_ID` en Lark coincide con su ID de especialista de Firestore. El navegador no decide ese identificador: lo toma el backend del perfil validado. Como la cuenta ADMIN de DICOL no tiene `specialistId`, el backend bloquea la creación de una salida desde esa cuenta para no guardar registros sin responsable; las nuevas salidas deben crearse desde la sesión ESPECIALISTA mientras no añadamos un selector de asignación para ADMIN.
+El administrador puede consultar y administrar todas las salidas. Al crear o editar una salida, ADMIN selecciona el especialista responsable desde el directorio oficial de DICOL (la misma fuente maestra que ya entrega los aliados). El frontend carga ese directorio y el backend vuelve a consultar la fuente maestra para comprobar que el especialista exista y esté activo antes de guardar. El ID nunca se acepta sin esa validación. El especialista normal no ve el selector y queda asignado automáticamente a su propio `specialistId`.
 
 ## 7. Qué hace este backend
 
