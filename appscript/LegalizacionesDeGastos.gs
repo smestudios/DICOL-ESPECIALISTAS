@@ -204,6 +204,7 @@ function lgFirebaseSession_(idToken) {
 
   return {
     uid: String(firebaseUser.localId),
+    idToken: String(idToken),
     email: String(firebaseUser.email || ''),
     role: role,
     specialistId: specialistId,
@@ -522,6 +523,36 @@ function lgNextLegalizationNumber_() {
   return String(next);
 }
 
+function lgMasterSpecialist_(specialistId, session) {
+  if (session.role !== 'admin') throw new Error('Sólo ADMIN puede asignar una salida a otro especialista.');
+  if (!specialistId) throw new Error('Selecciona el especialista responsable de esta salida.');
+
+  var url = PropertiesService.getScriptProperties().getProperty('DICOL_MASTER_APPS_SCRIPT_URL') ||
+    'https://script.google.com/macros/s/AKfycbyxEKQfHQ_39AcIjS69B-5xRyleIsL4w25LJTGMmwyKMgp9uLucsNWFfHwuyWBOtUjVjQ/exec';
+  var response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'text/plain; charset=utf-8',
+    payload: JSON.stringify({
+      action: 'getData',
+      data: {},
+      idToken: session.idToken,
+      requestId: Utilities.getUuid()
+    }),
+    muteHttpExceptions: true
+  });
+  var body = lgParseJson_(response.getContentText(), 'Directorio maestro DICOL');
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300 || !body.ok) {
+    throw new Error('No fue posible validar el especialista con el directorio maestro DICOL. Verifica la conexión con el Apps Script principal. ' + (body.error || response.getResponseCode()));
+  }
+  var specialists = body.data && body.data.specialists || [];
+  var found = specialists.filter(function(person) {
+    var active = person.activo !== false && String(person.activo === undefined ? true : person.activo).toLowerCase() !== 'false';
+    return active && String(person.id || '') === String(specialistId);
+  })[0];
+  if (!found) throw new Error('El especialista seleccionado no existe o está inactivo en el directorio maestro DICOL.');
+  return { id: String(found.id), name: String(found.nombre || found.name || '').trim() };
+}
+
 function lgSaveExpense_(session, data) {
   var id = String(data.ID_Legalizacion || '').trim();
   if (!id) throw new Error('La salida llegó sin ID_Legalizacion.');
@@ -530,19 +561,21 @@ function lgSaveExpense_(session, data) {
   if (existing) lgAuthorizeExpense_(session, existing);
 
   var oldFields = existing ? existing.fields || {} : {};
-  if (!existing && session.role === 'admin' && !session.specialistId) {
-    throw new Error('La cuenta ADMIN no tiene un ID de especialista asignado. Esta pantalla no permite elegir un especialista para la salida; crea la salida desde la cuenta ESPECIALISTA o configura un selector de asignación para ADMIN antes de crearla.');
+  var assignedSpecialist;
+  if (session.role === 'admin') {
+    var requestedSpecialistId = String(data.Especialista_ID || (existing ? oldFields.Especialista_ID : '') || '').trim();
+    assignedSpecialist = lgMasterSpecialist_(requestedSpecialistId, session);
+  } else {
+    assignedSpecialist = { id: session.specialistId, name: session.displayName };
   }
-  var specialistId = existing
-    ? String(oldFields.Especialista_ID || '')
-    : session.specialistId;
+  var specialistId = assignedSpecialist.id;
 
   var nextNumber = existing ? String(oldFields.Numero_legalizacion || '') : lgNextLegalizationNumber_();
   var fields = {
     ID_Legalizacion: id,
     Motivo: String(data.Motivo || '').trim(),
     Fecha: data.Fecha || '',
-    Responsable: session.displayName || String(data.Responsable || ''),
+    Responsable: session.role === 'admin' ? assignedSpecialist.name : (session.displayName || String(data.Responsable || '')),
     Identificacion: String(data.Identificacion || ''),
     Cargo: String(data.Cargo || ''),
     Centro_costo: String(data.Centro_costo || ''),
@@ -559,7 +592,7 @@ function lgSaveExpense_(session, data) {
   };
   if (!fields.Motivo) throw new Error('Escribe el motivo de la salida antes de guardar.');
   if (!fields.Aliado_ID) throw new Error('Selecciona un aliado de DICOL antes de guardar.');
-  if (session.role === 'specialist' && fields.Especialista_ID !== session.specialistId) {
+  if (session.role !== 'admin' && fields.Especialista_ID !== session.specialistId) {
     throw new Error('No puedes asignar una salida a otro especialista.');
   }
 
