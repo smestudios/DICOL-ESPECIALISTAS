@@ -223,6 +223,8 @@
               </button>
             </div>
             <p class="cufe-field-help" id="invoiceSourceStatus">Aún no has seleccionado el tipo de factura.</p>
+            <div class="cufe-inline-actions"><button class="cufe-button cufe-button--secondary" type="button" data-action="choose-xml">Leer XML DIAN</button><span class="cufe-field-help" id="invoiceXmlStatus">No se ha cargado XML.</span></div>
+            <input id="invoiceXmlFile" type="file" accept=".xml,application/xml,text/xml" hidden />
             <input id="invoicePhoto" type="file" accept="image/*" capture="environment" hidden />
             <input id="invoiceSupport" type="file" accept="application/pdf,.pdf" hidden />
             <input id="cashReceipt" type="file" accept="image/*,application/pdf,.pdf" hidden />
