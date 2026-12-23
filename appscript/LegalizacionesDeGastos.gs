@@ -45,7 +45,7 @@ var LG = Object.freeze({
 });
 
 function doGet() {
-  return lgJson_({ ok: false, error: 'Servicio privado. Utiliza POST con una sesión Firebase válida.' });
+  return lgJson_({ ok: true, service: 'DICOL Legalizaciones Lark', version: LG.VERSION, message: 'Endpoint disponible. Para operar se requiere POST con sesión Firebase válida.' });
 }
 
 function doPost(e) {
@@ -64,6 +64,22 @@ function doPost(e) {
       version: LG.VERSION
     });
   }
+}
+
+function lgTestConnection_() {
+  lgRequireProperties_();
+  var legal = lgLarkApi_('get', '/bitable/v1/apps/' + encodeURIComponent(lgProperty_('LARK_APP_TOKEN')));
+  var legalFields = lgGetFields_(lgTableId_(LG.TABLE_LEGALIZACIONES));
+  var gastoFields = lgGetFields_(lgTableId_(LG.TABLE_GASTOS));
+  lgCheckRequiredFields_(LG.REQUIRED_LEGALIZACIONES, legalFields, 'LEGALIZACIONES');
+  lgCheckRequiredFields_(LG.REQUIRED_GASTOS, gastoFields, 'GASTOS');
+  return {
+    connected: true,
+    storage: 'Lark Base',
+    baseName: legal.name || '',
+    legalizaciones: Object.keys(legalFields).length,
+    gastos: Object.keys(gastoFields).length
+  };
 }
 
 function setupLegalizaciones() {
@@ -89,6 +105,8 @@ function lgDispatch_(action, data, id, session) {
   switch (action) {
     case 'getVersion':
       return { version: LG.VERSION, storage: 'Lark Base' };
+    case 'testLark':
+      return lgTestConnection_();
     case 'listExpenses':
       return lgListExpenses_(session);
     case 'saveExpense':
@@ -458,7 +476,7 @@ function lgPrepareWriteFields_(tableId, input, optionalNames) {
         output[name] = [{ file_token: value.file_token }];
       } else {
         var textValue = String(value);
-        if (textValue.charAt(0) === '<') {
+        if (textValue.replace(/^\\uFEFF/, '').trim().charAt(0) === '<') {
           var xmlBytes = Utilities.newBlob(textValue, 'application/xml', 'factura.xml').getBytes();
           var xmlToken = lgUploadMedia_('factura.xml', 'application/xml', xmlBytes, false);
           output[name] = [{ file_token: xmlToken }];
@@ -512,9 +530,12 @@ function lgSaveExpense_(session, data) {
   if (existing) lgAuthorizeExpense_(session, existing);
 
   var oldFields = existing ? existing.fields || {} : {};
+  if (!existing && session.role === 'admin' && !session.specialistId) {
+    throw new Error('La cuenta ADMIN no tiene un ID de especialista asignado. Esta pantalla no permite elegir un especialista para la salida; crea la salida desde la cuenta ESPECIALISTA o configura un selector de asignación para ADMIN antes de crearla.');
+  }
   var specialistId = existing
     ? String(oldFields.Especialista_ID || '')
-    : (session.role === 'specialist' ? session.specialistId : session.specialistId);
+    : session.specialistId;
 
   var nextNumber = existing ? String(oldFields.Numero_legalizacion || '') : lgNextLegalizationNumber_();
   var fields = {
