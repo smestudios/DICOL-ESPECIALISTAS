@@ -51,7 +51,10 @@ async function api(action, data = {}, id = '') {
   const response = await fetch(url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action, data, id, idToken:token, requestId:crypto.randomUUID() }) });
   const body = await response.text(); let payload;
   try { payload=JSON.parse(body); } catch (_) { throw new Error('El servicio de legalizaciones no respondió correctamente. Verifica que la implementación de Apps Script publicada sea la más reciente.'); }
-  if (!response.ok || !payload.ok) throw new Error(payload.error || 'No fue posible comunicarse con Legalizaciones de Gastos.');
+  if (!response.ok || !payload.ok) {
+    const detail = payload?.error || 'No fue posible comunicarse con Legalizaciones de Gastos.';
+    throw new Error(detail + ' · Acción solicitada: ' + action + '.');
+  }
   return payload.data;
 }
 function baseFields(record) { return record?.fields && typeof record.fields === 'object' ? record.fields : (record || {}); }
