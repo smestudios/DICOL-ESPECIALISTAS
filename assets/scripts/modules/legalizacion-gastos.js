@@ -366,7 +366,7 @@ async function addInvoice() {
   if (!state.pendingSupport && !state.pendingXmlRead) return status('Adjunta un PDF/imagen o carga un XML para completar los datos de la factura.');
   const subtotal = Number(elements.invoiceAmount.value) || 0;
   if (subtotal <= 0) return status('Ingresa un subtotal mayor que cero.',true);
-  const isPhoto = state.pendingSupport.type.startsWith('image/');
+  const isPhoto = Boolean(state.pendingSupport?.type?.startsWith('image/'));
   const invoiceId = createId('GAS');
   const supportId = createId('SOP');
   const receiptId = state.pendingReceipt ? createId('REC') : '';
