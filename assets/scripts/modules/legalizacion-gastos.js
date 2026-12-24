@@ -276,60 +276,192 @@ function xmlValue(node,name) {
 }
 function xmlFirst(xml,name) { return xmlNodes(xml,name).map((node)=>node.textContent.trim()).find(Boolean) || ''; }
 function xmlMoney(value) {
-  const normalized=String(value || '').trim().replace(/,/g,'.');
+  const raw=String(value ?? '').trim().replace(/\s/g,'');
+  if (!raw) return 0;
+  let normalized=raw;
+  if (raw.includes(',') && raw.includes('.')) {
+    normalized=/,\d{1,2}$/.test(raw) ? raw.replace(/\./g,'').replace(',','.') : raw.replace(/,/g,'');
+  } else if (raw.includes(',')) normalized=raw.replace(',','.');
   const number=Number(normalized);
   return Number.isFinite(number) ? number : 0;
 }
+function xmlDirectChildren(node,name) {
+  return [...(node?.children || [])].filter((child)=>child.localName===name);
+}
+function xmlDirectValue(node,name) {
+  return xmlDirectChildren(node,name)[0]?.textContent?.trim() || '';
+}
+function xmlDescendants(node,name) {
+  const found=[];
+  for (const child of [...(node?.children || [])]) {
+    if (child.localName===name) found.push(child);
+    found.push(...xmlDescendants(child,name));
+  }
+  return found;
+}
+function xmlInvoiceDocument(raw) {
+  const outer=new DOMParser().parseFromString(raw,'application/xml');
+  if (outer.getElementsByTagName('parsererror').length) {
+    throw new Error('El archivo seleccionado no contiene un XML válido.');
+  }
+  let invoiceDocument=outer;
+  if (outer.documentElement?.localName!=='Invoice') {
+    // La DIAN suele entregar AttachedDocument. La factura real viene dentro
+    // del CDATA de cbc:Description y debe analizarse como un segundo XML.
+    const embedded=xmlNodes(outer,'Description')
+      .map((node)=>node.textContent?.trim() || '')
+      .find((value)=>/<(?:[A-Za-z_][\w.-]*:)?Invoice(?:\s|>)/.test(value));
+    if (!embedded) {
+      throw new Error('El XML es un documento contenedor, pero no se encontró la factura electrónica dentro de AttachedDocument.');
+    }
+    invoiceDocument=new DOMParser().parseFromString(embedded,'application/xml');
+    if (invoiceDocument.getElementsByTagName('parsererror').length) {
+      throw new Error('Se encontró la factura dentro del contenedor, pero su estructura XML no es válida.');
+    }
+  }
+  if (invoiceDocument.documentElement?.localName!=='Invoice') {
+    throw new Error('El documento no corresponde a una factura electrónica UBL Invoice.');
+  }
+  return invoiceDocument.documentElement;
+}
+function xmlPartyData(invoice,partyTag) {
+  const partyBlock=xmlDirectChildren(invoice,partyTag)[0];
+  const party=xmlDescendants(partyBlock,'Party')[0] || partyBlock;
+  const taxScheme=xmlDescendants(party,'PartyTaxScheme')[0];
+  const legalEntity=xmlDescendants(party,'PartyLegalEntity')[0];
+  const partyName=xmlDescendants(party,'PartyName')[0];
+  return {
+    name:xmlDirectValue(taxScheme,'RegistrationName') ||
+      xmlDirectValue(legalEntity,'RegistrationName') ||
+      xmlDirectValue(partyName,'Name'),
+    nit:xmlDirectValue(taxScheme,'CompanyID') ||
+      xmlDirectValue(legalEntity,'CompanyID')
+  };
+}
+function normalizeXmlText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+}
+function inferInvoiceConcept(description,supplier) {
+  const text=normalizeXmlText([description,supplier].filter(Boolean).join(' '));
+  if (/HOTEL|HOSPED|HABITACION|ALOJAMIENTO|NOCHE DE/.test(text)) return 'Hospedaje';
+  if (/RESTAUR|ALIMENT|COMIDA|DESAYUNO|ALMUERZO|CENA|MENU|CAFETER/.test(text)) return 'Alimentación';
+  if (/LAVAND|LAVADO DE ROPA|PLANCHADO/.test(text)) return 'Lavandería';
+  if (/COMBUST|GASOLINA|DIESEL|ACPM|CORRIENTE|EXTRA/.test(text)) return 'Combustible';
+  if (/PEAJE|TOLL/.test(text)) return 'Peajes';
+  if (/PARQUEAD|ESTACIONAMIENTO/.test(text)) return 'Parqueadero';
+  return 'Otros';
+}
+function xmlPaymentMethod(invoice) {
+  const methods=xmlDirectChildren(invoice,'PaymentMeans');
+  const codes=methods.map((node)=>xmlDirectValue(node,'PaymentMeansCode')).filter(Boolean);
+  const text=normalizeXmlText(methods.map((node)=>[
+    xmlDirectValue(node,'PaymentMeansCode'),
+    xmlDirectValue(node,'PaymentID'),
+    xmlDirectValue(node,'PaymentChannelCode')
+  ].join(' ')).join(' '));
+  if (codes.includes('10') || /EFECTIVO|CASH/.test(text)) return 'Efectivo';
+  if (codes.includes('47') || /TRANSFERENCIA|CONSIGNACION|TRANSFER/.test(text)) return 'Consignación bancaria';
+  if (/TARJETA.*DEBITO|DEBIT CARD/.test(text)) return 'Tarjeta Débito';
+  if (/TARJETA.*CREDITO|CREDIT CARD/.test(text)) return 'Tarjeta Crédito';
+  return 'Otro';
+}
 function importInvoiceXml(raw) {
-  const xml=new DOMParser().parseFromString(raw,'application/xml');
-  if(xml.getElementsByTagName('parsererror').length) throw new Error('El archivo seleccionado no contiene un XML válido.');
-  const headerId=xmlFirst(xml,'ID');
-  const date=xmlFirst(xml,'IssueDate');
-  const cufe=xmlFirst(xml,'UUID');
-  const nit=xmlFirst(xml,'CompanyID');
-  const supplier=xmlFirst(xml,'RegistrationName');
-  const legalTotal=xmlNodes(xml,'LegalMonetaryTotal')[0];
-  const subtotal=xmlValue(legalTotal,'LineExtensionAmount') || xmlValue(legalTotal,'TaxExclusiveAmount') || xmlFirst(xml,'LineExtensionAmount') || xmlFirst(xml,'TaxExclusiveAmount');
-  const payable=xmlValue(legalTotal,'PayableAmount') || xmlFirst(xml,'PayableAmount');
+  const invoice=xmlInvoiceDocument(raw);
+  const headerId=xmlDirectValue(invoice,'ID');
+  const date=xmlDirectValue(invoice,'IssueDate');
+  const cufe=xmlDirectValue(invoice,'UUID');
+  const supplier=xmlPartyData(invoice,'AccountingSupplierParty');
+  const legalTotal=xmlDirectChildren(invoice,'LegalMonetaryTotal')[0];
+  const lineExtension=xmlDirectValue(legalTotal,'LineExtensionAmount');
+  const taxExclusive=xmlDirectValue(legalTotal,'TaxExclusiveAmount');
+  // En algunos XML de transporte TaxExclusiveAmount llega en cero aunque la
+  // base real está en LineExtensionAmount. Se toma primero el valor positivo.
+  let subtotal=xmlMoney(taxExclusive)>0 ? xmlMoney(taxExclusive) : xmlMoney(lineExtension);
+  if (!(subtotal>0)) {
+    subtotal=xmlDirectChildren(invoice,'InvoiceLine')
+      .reduce((sum,line)=>sum+xmlMoney(xmlDirectValue(line,'LineExtensionAmount')),0);
+  }
+  const payable=xmlDirectValue(legalTotal,'PayableAmount') ||
+    xmlDirectValue(legalTotal,'TaxInclusiveAmount');
+
   let iva=0, inc=0, rete=0, needsReview=false;
   const details=[];
-  xmlNodes(xml,'TaxSubtotal').forEach((node)=>{
-    const scheme=xmlNodes(node,'TaxScheme').find((item)=>item.parentElement===node || node.contains(item));
-    const code=xmlValue(scheme,'ID') || xmlValue(node,'ID');
-    const taxName=xmlValue(scheme,'Name').toUpperCase();
-    const amount=xmlMoney(xmlValue(node,'TaxAmount'));
-    if(code==='01' || taxName.includes('IVA')) iva+=amount;
-    else if(code==='04' || taxName.includes('INC')) inc+=amount;
-    else if(code==='06' || /RETERENTA|RETEFUENTE/.test(taxName)) rete+=amount;
-    else if(amount>0) needsReview=true;
-    if(amount) details.push((code || taxName || 'Impuesto')+': '+amount.toFixed(2));
+  const taxBlocks=[
+    ...xmlDirectChildren(invoice,'TaxTotal').map((node)=>({node,kind:'impuesto'})),
+    ...xmlDirectChildren(invoice,'WithholdingTaxTotal').map((node)=>({node,kind:'retención'}))
+  ];
+  taxBlocks.forEach(({node,kind})=>{
+    const subtotals=xmlDirectChildren(node,'TaxSubtotal');
+    if (!subtotals.length && xmlMoney(xmlDirectValue(node,'TaxAmount'))>0) {
+      needsReview=true;
+      details.push(kind+': valor global sin detalle de código tributario ('+xmlMoney(xmlDirectValue(node,'TaxAmount')).toFixed(2)+')');
+    }
+    subtotals.forEach((tax)=>{
+      const category=xmlDirectChildren(tax,'TaxCategory')[0];
+      const scheme=xmlDirectChildren(category,'TaxScheme')[0];
+      const code=xmlDirectValue(scheme,'ID').trim().padStart(2,'0');
+      const taxName=xmlDirectValue(scheme,'Name') || 'Impuesto sin nombre';
+      const nameKey=normalizeXmlText(taxName);
+      const amount=xmlMoney(xmlDirectValue(tax,'TaxAmount'));
+      const base=xmlDirectValue(tax,'TaxableAmount');
+      const percent=xmlDirectValue(category,'Percent');
+      if (code==='01' || nameKey==='IVA') iva+=amount;
+      else if (code==='04' || nameKey.includes('INC')) inc+=amount;
+      else if (['05','06','07'].includes(code) || /RETE.*(IVA|RENTA|FUENTE|ICA)|RETENCION/.test(nameKey)) rete+=amount;
+      else if (amount>0) needsReview=true;
+      if (amount || code) {
+        details.push(code+' '+taxName+(percent ? ' ('+percent+'%)' : '')+
+          (base ? ' · base '+xmlMoney(base).toFixed(2) : '')+
+          ' · valor '+amount.toFixed(2));
+      }
+    });
   });
+
   let tip=0;
-  xmlNodes(xml,'AllowanceCharge').forEach((node)=>{
-    const reason=xmlValue(node,'AllowanceChargeReason')+' '+xmlValue(node,'AllowanceChargeReasonCode');
-    const charge=xmlValue(node,'ChargeIndicator').toLowerCase()==='true';
-    const amount=xmlMoney(xmlValue(node,'Amount'));
-    if(charge && /propina|gratificaci[oó]n/i.test(reason)) tip+=amount;
+  xmlDirectChildren(invoice,'AllowanceCharge').forEach((node)=>{
+    const reason=xmlDirectValue(node,'AllowanceChargeReason')+' '+xmlDirectValue(node,'AllowanceChargeReasonCode');
+    const charge=normalizeXmlText(xmlDirectValue(node,'ChargeIndicator'));
+    const amount=xmlMoney(xmlDirectValue(node,'Amount'));
+    if ((charge==='TRUE' || charge==='1') && /PROPINA|GRATIFICACION|SERVICE CHARGE/.test(normalizeXmlText(reason))) {
+      tip+=amount;
+    }
   });
-  if(headerId) elements.invoiceNumber.value=headerId;
-  if(date) elements.invoiceDate.value=date;
-  if(cufe) elements.invoiceCUFE.value=cufe;
-  if(nit) elements.invoiceNit.value=nit;
-  if(supplier) elements.invoiceSupplier.value=supplier;
-  if(subtotal) elements.invoiceAmount.value=xmlMoney(subtotal).toFixed(2);
+
+  const lineDescriptions=xmlDirectChildren(invoice,'InvoiceLine').map((line)=>{
+    const item=xmlDirectChildren(line,'Item')[0];
+    return xmlDirectValue(item,'Description') ||
+      xmlDirectValue(xmlDescendants(item,'ItemName')[0],'Name') ||
+      xmlDirectValue(item,'Name');
+  }).filter(Boolean);
+  const description=[...new Set(lineDescriptions)].join(' | ');
+  const concept=inferInvoiceConcept(description,supplier.name);
+  const payment=xmlPaymentMethod(invoice);
+  if (!headerId || !date || !supplier.name || !supplier.nit || !(subtotal>0)) needsReview=true;
+
+  if (headerId) elements.invoiceNumber.value=headerId;
+  if (date) elements.invoiceDate.value=date;
+  if (cufe) elements.invoiceCUFE.value=cufe;
+  if (supplier.nit) elements.invoiceNit.value=supplier.nit;
+  if (supplier.name) elements.invoiceSupplier.value=supplier.name;
+  if (description) elements.invoiceDescription.value=description;
+  elements.invoiceConcept.value=concept;
+  elements.invoicePayment.value=payment;
+  elements.invoiceAmount.value=subtotal.toFixed(2);
   elements.invoiceIVA.value=iva.toFixed(2);
   elements.invoiceINC.value=inc.toFixed(2);
-  if(tip>0) elements.invoiceTip.value=tip.toFixed(2);
+  elements.invoiceTip.value=tip.toFixed(2);
   elements.invoiceWithholding.value=rete.toFixed(2);
   updateInvoiceTotal();
-  // El XML se utiliza únicamente para leer los datos del formulario.
-  // No se conserva ni se envía el contenido original a Lark.
+
+  // El XML solo se usa para llenar el formulario. Nunca se conserva ni se envía
+  // el archivo XML original a Lark.
   state.pendingXmlText='';
   state.pendingXmlDetails=details.join(' | ');
   state.pendingXmlTotal=payable ? xmlMoney(payable) : null;
   state.pendingXmlRead=true;
   state.pendingXmlNeedsReview=needsReview;
-  const taxLabel=needsReview?'Revisar XML':iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto';
+  const taxLabel=needsReview?'Revisar XML':
+    [iva>0?'IVA':'',inc>0?'INC':'',rete>0?'Retenciones':''].filter(Boolean).join(' + ') || 'Sin impuesto';
   elements.invoiceXmlStatus.textContent='XML leído. Impuestos detectados: '+taxLabel+'. Verifica los valores antes de guardar.';
 }
 async function readInvoiceXml(file) {
