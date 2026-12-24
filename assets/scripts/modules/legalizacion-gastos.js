@@ -322,7 +322,9 @@ function importInvoiceXml(raw) {
   if(tip>0) elements.invoiceTip.value=tip.toFixed(2);
   elements.invoiceWithholding.value=rete.toFixed(2);
   updateInvoiceTotal();
-  state.pendingXmlText=raw;
+  // El XML se utiliza únicamente para leer los datos del formulario.
+  // No se conserva ni se envía el contenido original a Lark.
+  state.pendingXmlText='';
   state.pendingXmlDetails=details.join(' | ');
   state.pendingXmlTotal=payable ? xmlMoney(payable) : null;
   state.pendingXmlRead=true;
@@ -361,7 +363,7 @@ function updateInvoiceTotal() {
 async function addInvoice() {
   const expense = activeExpense();
   if (!expense) return;
-  if (!state.pendingSupport) return status('Adjunta la factura antes de agregarla.');
+  if (!state.pendingSupport && !state.pendingXmlRead) return status('Adjunta un PDF/imagen o carga un XML para completar los datos de la factura.');
   const subtotal = Number(elements.invoiceAmount.value) || 0;
   if (subtotal <= 0) return status('Ingresa un subtotal mayor que cero.',true);
   const isPhoto = state.pendingSupport.type.startsWith('image/');
@@ -395,15 +397,19 @@ async function addInvoice() {
     Estado_lectura_XML:state.pendingXmlRead ? 'Leído' : 'Pendiente',
     Tipo_impuesto_detectado:state.pendingXmlNeedsReview ? 'Revisar XML' : state.pendingXmlRead ? (iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto') : detectedTaxType(iva,inc),
     Requiere_recibo_firmado:state.pendingRequiresReceipt,
-    XML_factura:state.pendingXmlText || undefined,
+    // No se guarda el XML original: solo se conservan los datos/impuestos extraídos.
     Detalle_impuestos_XML:state.pendingXmlDetails || undefined,
     Total_XML:state.pendingXmlTotal ?? undefined,
     Diferencia_XML:state.pendingXmlTotal === null ? undefined : total - state.pendingXmlTotal
   };
   try {
     status('Subiendo soportes…');
-    const saved = await duringUpdate('Subiendo soportes y guardando el gasto en Lark…',async () => {
-      const main = await upload(state.pendingSupport,expense.id,invoiceId,'factura',supportId);
+    const saved = await duringUpdate('Preparando PDF y guardando el gasto en Lark…',async () => {
+      // Si se cargó un PDF/imagen se conserva ese archivo. Si solo se cargó XML,
+      // se genera una representación PDF con los datos revisados del formulario.
+      const invoiceFile = state.pendingSupport || (state.pendingXmlRead ? await createXmlInvoicePdfFile() : null);
+      if (!invoiceFile) throw new Error('No hay un PDF, imagen o XML válido para adjuntar.');
+      const main = await upload(invoiceFile,expense.id,invoiceId,'factura',supportId);
       const receipt = state.pendingReceipt ? await upload(state.pendingReceipt,expense.id,invoiceId,'recibo-caja',receiptId) : null;
       invoiceFields.Factura_PDF_o_imagen = main.path || main.url;
       if (receipt) invoiceFields.Recibo_firmado = receipt.path || receipt.url;
@@ -454,6 +460,84 @@ function loadLibrary(src) { return new Promise((resolve,reject)=>{ const script=
 async function ensureLibrary(globalName, fallbackUrl) { if (window[globalName]) return true; try { await loadLibrary(fallbackUrl); } catch (error) { console.error(error); } return Boolean(window[globalName]); }
 async function ensureExcelLibrary() { return ensureLibrary('ExcelJS','https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js'); }
 async function ensurePdfLibrary() { return ensureLibrary('PDFLib','https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'); }
+function xmlPdfSafeText(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\x20-\\x7E]/g,' ');
+}
+async function createXmlInvoicePdfFile() {
+  if (!await ensurePdfLibrary()) throw new Error('No se pudo cargar el generador PDF para convertir los datos del XML.');
+  const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+  const pdf = await PDFDocument.create();
+  pdf.setTitle('Representacion de factura electronica - DICOL');
+  pdf.setSubject('Documento generado a partir de los datos leidos del XML');
+  pdf.setCreator('DICOL Legalizaciones de Gastos');
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const pageSize = [595.28, 841.89];
+  let page = pdf.addPage(pageSize);
+  let y = 790;
+  const left = 48;
+  const right = 547;
+  const line = (text, options = {}) => {
+    const size = options.size || 10;
+    const activeFont = options.bold ? bold : font;
+    const color = options.color || rgb(0.12,0.16,0.19);
+    const maxWidth = right - left;
+    const words = xmlPdfSafeText(text).split(/\\s+/);
+    let current = '';
+    const lines = [];
+    words.forEach((word) => {
+      const candidate = current ? current + ' ' + word : word;
+      if (activeFont.widthOfTextAtSize(candidate,size) > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else current = candidate;
+    });
+    if (current) lines.push(current);
+    lines.forEach((entry) => {
+      if (y < 58) { page = pdf.addPage(pageSize); y = 790; }
+      page.drawText(entry,{x:left,y,size,font:activeFont,color});
+      y -= options.leading || 16;
+    });
+  };
+  const divider = () => {
+    if (y < 70) { page = pdf.addPage(pageSize); y = 790; }
+    page.drawLine({start:{x:left,y:y-3},end:{x:right,y:y-3},thickness:0.7,color:rgb(0.78,0.82,0.84)});
+    y -= 18;
+  };
+  page.drawRectangle({x:0,y:pageSize[1]-92,width:pageSize[0],height:92,color:rgb(0.0,0.34,0.20)});
+  page.drawText('DICOL',{x:left,y:pageSize[1]-48,size:23,font:bold,color:rgb(1,1,1)});
+  page.drawText('REPRESENTACION DE FACTURA ELECTRONICA',{x:left,y:pageSize[1]-70,size:10,font,color:rgb(1,1,1)});
+  y = pageSize[1]-125;
+  line('Documento generado automaticamente a partir de los datos leidos del XML.',{size:9,color:rgb(0.35,0.39,0.42)});
+  y -= 8;
+  line('DATOS DEL PROVEEDOR',{size:12,bold:true});
+  line('Proveedor: ' + (elements.invoiceSupplier.value.trim() || 'No informado'));
+  line('NIT: ' + (elements.invoiceNit.value.trim() || 'No informado'));
+  divider();
+  line('DATOS DE LA FACTURA',{size:12,bold:true});
+  line('Numero: ' + (elements.invoiceNumber.value.trim() || 'No informado'));
+  line('Fecha: ' + (elements.invoiceDate.value || 'No informada'));
+  line('CUFE: ' + (elements.invoiceCUFE.value.trim() || 'No informado'));
+  line('Medio de pago: ' + (elements.invoicePayment.value || 'No informado'));
+  line('Concepto: ' + (elements.invoiceConcept.value || 'No informado'));
+  line('Descripcion: ' + (elements.invoiceDescription.value.trim() || 'No informada'));
+  divider();
+  line('RESUMEN DE VALORES',{size:12,bold:true});
+  const money = (value) => 'COP ' + new Intl.NumberFormat('es-CO',{maximumFractionDigits:2}).format(Number(value)||0);
+  line('Subtotal: ' + money(elements.invoiceAmount.value));
+  line('IVA: ' + money(elements.invoiceIVA.value));
+  line('INC: ' + money(elements.invoiceINC.value));
+  line('Propina: ' + money(elements.invoiceTip.value));
+  line('Retencion en la fuente: - ' + money(elements.invoiceWithholding.value));
+  divider();
+  line('TOTAL CALCULADO: ' + money(elements.invoiceTotal.value),{size:14,bold:true,color:rgb(0.0,0.34,0.20),leading:22});
+  y -= 10;
+  line('Nota: este PDF es una representacion informativa generada por DICOL. No reemplaza el XML original ni el PDF emitido por el proveedor.',{size:8,color:rgb(0.38,0.40,0.42),leading:12});
+  const bytes = await pdf.save({useObjectStreams:false});
+  const safeNumber = (elements.invoiceNumber.value.trim() || 'sin_numero').replace(/[^a-z0-9_-]/gi,'_');
+  return new File([bytes], 'Factura_XML_' + safeNumber + '.pdf', {type:'application/pdf'});
+}
+
 async function ensurePdfJsLibrary() {
   if (window.pdfjsLib) return true;
   try {
