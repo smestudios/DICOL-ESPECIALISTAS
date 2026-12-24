@@ -337,7 +337,7 @@ async function readInvoiceXml(file) {
   if(file.size>MAX_SUPPORT_BYTES) return status('El XML supera el límite de 10 MB.',true);
   try {
     const raw=await file.text();
-    if(raw.length>100000) throw new Error('El XML supera 100.000 caracteres y no se puede guardar de forma segura en el campo de texto de Lark.');
+    if(raw.length>1000000) throw new Error('El XML supera el límite de lectura de 1.000.000 de caracteres.');
     importInvoiceXml(raw);
     status('Se leyeron los datos disponibles del XML. Revisa los valores antes de agregar el gasto.');
   } catch(error) {
