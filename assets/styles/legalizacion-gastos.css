@@ -131,3 +131,133 @@
     min-height: 72vh;
   }
 }
+
+
+/* Flujo reorganizado de captura y revisión de facturas */
+.cufe-invoice-manager {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+}
+.cufe-invoice-list-head {
+  align-items: center;
+  margin-top: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cufe-line);
+}
+.cufe-invoice-list-head h3,
+.cufe-invoice-downloads h3 {
+  margin: 0 0 5px;
+}
+.cufe-invoice-list-head p,
+.cufe-invoice-downloads p {
+  margin: 0;
+  color: var(--cufe-muted);
+  font-size: 13px;
+}
+.cufe-invoice-capture {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--cufe-line);
+  border-radius: 16px;
+  background: #f8fafc;
+}
+.cufe-invoice-capture__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cufe-invoice-capture__head h3 {
+  margin: 2px 0 6px;
+  color: var(--cufe-text);
+}
+.cufe-invoice-capture__head p:last-child {
+  margin: 0;
+  color: var(--cufe-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cufe-invoice-capture__source,
+.cufe-invoice-review {
+  padding: 18px;
+}
+.cufe-invoice-capture__source h4,
+.cufe-invoice-review h4 {
+  margin: 0 0 12px;
+  color: var(--cufe-text);
+  font-size: 16px;
+}
+.cufe-source-options--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cufe-invoice-review > .cufe-field-help {
+  margin: 0 0 16px;
+}
+.cufe-extra-supports {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.15fr) repeat(2, minmax(190px, 1fr));
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--cufe-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.cufe-extra-supports__intro,
+.cufe-extra-supports__item {
+  display: grid;
+  gap: 6px;
+}
+.cufe-extra-supports__intro strong {
+  color: var(--cufe-text);
+  font-size: 13px;
+}
+.cufe-extra-supports__intro span,
+.cufe-extra-supports__item span {
+  color: var(--cufe-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cufe-extra-supports__item .cufe-button {
+  justify-self: start;
+}
+.cufe-invoice-review__actions {
+  margin-top: 16px;
+}
+.cufe-invoice-downloads {
+  align-items: center;
+  padding-top: 14px;
+  border-top: 1px solid var(--cufe-line);
+}
+.cufe-invoice-downloads .cufe-inline-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .cufe-source-options--three {
+    grid-template-columns: 1fr;
+  }
+  .cufe-extra-supports {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .cufe-invoice-list-head,
+  .cufe-invoice-capture__head,
+  .cufe-invoice-downloads {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .cufe-invoice-list-head > button,
+  .cufe-invoice-capture__head > button {
+    width: 100%;
+  }
+  .cufe-invoice-downloads .cufe-inline-actions,
+  .cufe-invoice-review__actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
