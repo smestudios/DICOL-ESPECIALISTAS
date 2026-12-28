@@ -714,7 +714,6 @@ async function ensurePdfLibrary() { return ensureLibrary('PDFLib','https://unpkg
 function xmlPdfSafeText(value) {
   return String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^\\x20-\\x7E]/g,' ');
 }
-async 
 async function ensurePdfJsLibrary() {
   if (window.pdfjsLib) return true;
   try {
