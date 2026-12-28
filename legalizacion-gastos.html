@@ -285,7 +285,12 @@
                 <label>Fecha<input id="invoiceDate" type="date" /></label>
                 <label>Medio de pago<select id="invoicePayment"><option>Tarjeta Débito</option><option>Tarjeta Crédito</option><option>Consignación bancaria</option><option>Efectivo</option><option>Otro</option></select></label>
                 <label>No. Factura<input id="invoiceNumber" type="text" /></label>
-                <label>NIT proveedor<input id="invoiceNit" type="text" /></label>
+                <div class="cufe-rues-lookup">
+                  <label>NIT proveedor<input id="invoiceNit" type="text" inputmode="numeric" placeholder="NIT sin puntos ni guiones" /></label>
+                  <button class="cufe-button cufe-button--secondary" id="consultRues" type="button">Consultar RUES</button>
+                  <p class="cufe-field-help cufe-rues-status" id="ruesStatus" role="status">Consulta la información mercantil del proveedor usando su NIT.</p>
+                  <div class="cufe-rues-result" id="ruesResult" hidden aria-live="polite"></div>
+                </div>
                 <label class="cufe-form__full">CUFE<input id="invoiceCUFE" type="text" placeholder="Código único de factura electrónica" /></label>
                 <label class="cufe-form__full">Nombre proveedor<input id="invoiceSupplier" type="text" /></label>
                 <label>Concepto<select id="invoiceConcept"><option>Alimentación</option><option>Hospedaje</option><option>Lavandería</option><option>Combustible</option><option>Peajes</option><option>Otros</option><option>Parqueadero</option></select></label>
