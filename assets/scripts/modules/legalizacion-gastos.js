@@ -1,10 +1,11 @@
 import { DICOL_CONFIG } from '../config/dicol-config.js';
 
 const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
+const ruesLookupCache = new Map();
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
 const state = { expenses: [], partners: [], specialists: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRut: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
-const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','consultRues','ruesStatus','ruesResult','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','invoiceCapturePanel','invoiceReviewPanel','receiptSupportStatus','rutSupportStatus','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
+const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','invoiceCapturePanel','invoiceReviewPanel','receiptSupportStatus','rutSupportStatus','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function dateForInput(value) {
@@ -248,7 +249,102 @@ async function saveExpense() {
 }
 async function deleteExpense(id) { const item = state.expenses.find((expense) => expense.id === id); if (!item || !confirm(`¿Eliminar la salida "${item.name}" y todos sus gastos asociados de Lark Base? Esta acción no se puede deshacer.`)) return; try { await api('deleteExpense', {}, id); state.expenses = state.expenses.filter((expense) => expense.id !== id); state.activeId = state.expenses[0]?.id || null; render(); status('Salida y gastos eliminados de Lark Base.'); } catch (error) { status(error.message); } }
 function renderExpenseList() { const query = elements.search.value.toLowerCase(); const list = state.expenses.filter((item) => (item.number + ' ' + item.name + ' ' + item.partnerName + ' ' + item.owner + ' ' + item.destination).toLowerCase().includes(query)); elements.expenseList.innerHTML = list.length ? list.map((item) => '<article class="cufe-card"><div class="cufe-card__top"><h2>' + escapeHtml(item.name || 'Salida sin motivo') + '</h2><span class="cufe-badge">' + escapeHtml(item.status) + '</span></div><p class="cufe-meta">' + (item.number ? 'No. ' + escapeHtml(item.number) + '<br>' : '') + '📅 ' + escapeHtml(formatDate(item.date)) + '<br>👤 ' + escapeHtml(item.owner || '-') + '<br>🤝 ' + escapeHtml(item.partnerName || '-') + '<br>📍 ' + escapeHtml(item.destination || '-') + '</p><strong class="cufe-money">' + currency(totalExpense(item)) + '</strong><p class="cufe-meta">🧾 ' + (item.invoices || []).length + ' gasto(s)</p><div class="cufe-card__actions"><button class="cufe-button cufe-button--primary" data-open="' + item.id + '">Abrir salida</button><button class="cufe-button cufe-button--secondary" data-edit="' + item.id + '">Editar</button><button class="cufe-button cufe-button--danger" data-delete="' + item.id + '">Eliminar</button></div></article>').join('') : '<div class="cufe-empty"><h2>No hay salidas creadas</h2><p>Crea una salida para comenzar.</p></div>'; }
-function renderDetail() { const expense = activeExpense(); if (!expense) return; elements.detailTitle.textContent = expense.name; elements.detailMeta.textContent = `${formatDate(expense.date)} · ${expense.owner || '-'} · ${expense.destination || '-'} · ${(expense.invoices || []).length} facturas`; const invoices = orderedInvoices(expense); elements.invoiceTableWrap.innerHTML = invoices.length ? `<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>${invoices.map((item,index) => { const receiptButton = item.requiresReceipt ? `<button class="cufe-button cufe-button--mini ${item.receiptUrl ? 'cufe-button--support-ready' : 'cufe-button--support-pending'}" data-add-receipt="${item.id}">${item.receiptUrl ? 'Reemplazar soporte' : '+ Soporte'}</button>` : ''; const rutButton = `<button class="cufe-button cufe-button--mini ${item.rutUrl ? 'cufe-button--support-ready' : 'cufe-button--secondary'}" data-add-rut="${item.id}">${item.rutUrl ? 'Reemplazar RUT' : '+ RUT'}</button>`; const hasViewableFiles = Boolean(item.supportUrl || item.supportPath || item.receiptUrl || item.receiptPath || item.rutUrl || item.rutPath); const viewButton = hasViewableFiles ? `<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="${item.id}" aria-label="Ver archivos de factura ${escapeHtml(item.number || '')}" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>` : ''; return `<tr><td>${index+1}</td><td>${escapeHtml(formatDate(item.date))}</td><td>${escapeHtml(item.number)}</td><td>${escapeHtml(item.supplier)}</td><td>${currency(item.amount)}</td><td>${item.supportUrl ? '✓ Principal' : 'Pendiente'}${item.requiresReceipt ? (item.receiptUrl ? ' · soporte firmado' : ' · requiere firma') : ''}${item.rutUrl ? ' · RUT' : ''}</td><td><div class="cufe-row-actions">${receiptButton}${rutButton}${viewButton}<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="${item.id}">Eliminar</button></div></td></tr>`; }).join('')}<tr class="cufe-total-row"><td colspan="4">TOTAL</td><td>${currency(totalExpense(expense))}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="cufe-empty cufe-empty--small">Aún no hay facturas.</div>'; }
+function normalizeRuesNit(value) {
+  const raw=String(value || '').trim();
+  const base=raw.includes('-') ? raw.split('-')[0] : raw;
+  return base.replace(/[^0-9]/g,'');
+}
+function ruesValue(value) { return String(value ?? '').trim(); }
+async function loadRuesForNit(rawNit) {
+  const nit=normalizeRuesNit(rawNit);
+  if(nit.length<6) throw new Error('NIT no válido.');
+  if(ruesLookupCache.has(nit)) return ruesLookupCache.get(nit);
+  const query=async(field,value)=>{
+    const params=new URLSearchParams({
+      '$where':field+"='"+value+"'",
+      '$limit':'30',
+      '$order':'fecha_actualizacion DESC'
+    });
+    const response=await fetch('https://www.datos.gov.co/resource/c82u-588k.json?'+params.toString(),{
+      headers:{'Accept':'application/json'},cache:'force-cache'
+    });
+    if(!response.ok) throw new Error('La fuente RUES respondió HTTP '+response.status+'.');
+    return response.json();
+  };
+  let rows=await query('nit',nit);
+  if(!rows.length) rows=await query('numero_identificacion',nit);
+  if(!rows.length && nit.length===10) {
+    rows=await query('nit',nit.slice(0,-1));
+    if(!rows.length) rows=await query('numero_identificacion',nit.slice(0,-1));
+  }
+  if(!rows.length) {
+    const empty={notFound:true,nit};
+    ruesLookupCache.set(nit,empty);
+    return empty;
+  }
+  rows.sort((a,b)=>{
+    const activeA=/ACTIVA/i.test(ruesValue(a.estado_matricula))?1:0;
+    const activeB=/ACTIVA/i.test(ruesValue(b.estado_matricula))?1:0;
+    return activeB-activeA || ruesValue(b.fecha_actualizacion).localeCompare(ruesValue(a.fecha_actualizacion));
+  });
+  const row=rows[0];
+  const name=ruesValue(row.razon_social) || [row.primer_nombre,row.segundo_nombre,row.primer_apellido,row.segundo_apellido].map(ruesValue).filter(Boolean).join(' ');
+  const data={
+    name,
+    nit:ruesValue(row.nit || row.numero_identificacion),
+    dv:ruesValue(row.digito_verificacion),
+    ciiu:ruesValue(row.cod_ciiu_act_econ_pri),
+    ciiuSecondary:ruesValue(row.cod_ciiu_act_econ_sec),
+    organization:ruesValue(row.organizacion_juridica || row.tipo_sociedad),
+    category:ruesValue(row.categoria_matricula),
+    status:ruesValue(row.estado_matricula),
+    chamber:ruesValue(row.camara_comercio),
+    registration:ruesValue(row.matricula),
+    renewal:ruesValue(row.ultimo_ano_renovado),
+    representative:ruesValue(row['Representante Legal'] || row.representante_legal),
+    updated:ruesValue(row.fecha_actualizacion)
+  };
+  ruesLookupCache.set(nit,data);
+  return data;
+}
+function ruesTooltipMarkup(data) {
+  if(data.notFound) return '<strong>Sin resultados en RUES</strong><small>No se encontró este NIT en el conjunto abierto de Confecámaras.</small>';
+  const fields=[
+    ['Razón social',data.name],
+    ['NIT',data.nit+(data.dv?'-'+data.dv:'')],
+    ['Actividad principal (CIIU)',data.ciiu],
+    ['Actividad secundaria (CIIU)',data.ciiuSecondary],
+    ['Organización',data.organization],
+    ['Categoría de matrícula',data.category],
+    ['Estado de matrícula',data.status],
+    ['Cámara de Comercio',data.chamber],
+    ['Matrícula',data.registration],
+    ['Último año renovado',data.renewal],
+    ['Representante legal',data.representative],
+    ['Actualización',data.updated]
+  ].filter(([,value])=>value);
+  return '<strong>Información mercantil · RUES</strong><dl>'+fields.map(([label,value])=>'<dt>'+escapeHtml(label)+'</dt><dd>'+escapeHtml(value)+'</dd>').join('')+'</dl><small>Fuente: Confecámaras · Datos Abiertos. Actualización mensual. No incluye régimen ni responsabilidades tributarias del RUT.</small>';
+}
+async function showRuesTooltip(target) {
+  const wrapper=target.closest('[data-rues-nit]');
+  if(!wrapper || wrapper.dataset.ruesLoaded==='true' || wrapper.dataset.ruesLoading==='true') return;
+  const content=wrapper.querySelector('.cufe-rues-tooltip__content');
+  if(!content) return;
+  wrapper.dataset.ruesLoading='true';
+  content.textContent='Consultando registro mercantil…';
+  try {
+    const data=await loadRuesForNit(wrapper.dataset.ruesNit);
+    content.innerHTML=ruesTooltipMarkup(data);
+    wrapper.dataset.ruesLoaded='true';
+  } catch(error) {
+    content.textContent='No fue posible consultar RUES: '+(error.message || String(error));
+    wrapper.dataset.ruesLoaded='error';
+  } finally {
+    delete wrapper.dataset.ruesLoading;
+  }
+}
+
+function renderDetail() { const expense = activeExpense(); if (!expense) return; elements.detailTitle.textContent = expense.name; elements.detailMeta.textContent = `${formatDate(expense.date)} · ${expense.owner || '-'} · ${expense.destination || '-'} · ${(expense.invoices || []).length} facturas`; const invoices = orderedInvoices(expense); elements.invoiceTableWrap.innerHTML = invoices.length ? `<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>NIT emisor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>${invoices.map((item,index) => { const receiptButton = item.requiresReceipt ? `<button class="cufe-button cufe-button--mini ${item.receiptUrl ? 'cufe-button--support-ready' : 'cufe-button--support-pending'}" data-add-receipt="${item.id}">${item.receiptUrl ? 'Reemplazar soporte' : '+ Soporte'}</button>` : ''; const rutButton = `<button class="cufe-button cufe-button--mini ${item.rutUrl ? 'cufe-button--support-ready' : 'cufe-button--secondary'}" data-add-rut="${item.id}">${item.rutUrl ? 'Reemplazar RUT' : '+ RUT'}</button>`; const hasViewableFiles = Boolean(item.supportUrl || item.supportPath || item.receiptUrl || item.receiptPath || item.rutUrl || item.rutPath); const viewButton = hasViewableFiles ? `<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="${item.id}" aria-label="Ver archivos de factura ${escapeHtml(item.number || '')}" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>` : ''; return `<tr><td>${index+1}</td><td>${escapeHtml(formatDate(item.date))}</td><td>${escapeHtml(item.number)}</td><td>${escapeHtml(item.supplier)}</td><td>${item.nit ? `<span class="cufe-rues-hover" tabindex="0" role="button" aria-label="Ver información RUES del NIT ${escapeHtml(item.nit)}" data-rues-nit="${escapeHtml(item.nit)}"><span class="cufe-rues-hover__nit">${escapeHtml(item.nit)}</span><span class="cufe-rues-tooltip" role="tooltip"><span class="cufe-rues-tooltip__content">Pasa el cursor para consultar RUES.</span></span></span>` : '<span class="cufe-muted">Sin NIT</span>'}</td><td>${currency(item.amount)}</td><td>${item.supportUrl ? '✓ Principal' : 'Pendiente'}${item.requiresReceipt ? (item.receiptUrl ? ' · soporte firmado' : ' · requiere firma') : ''}${item.rutUrl ? ' · RUT' : ''}</td><td><div class="cufe-row-actions">${receiptButton}${rutButton}${viewButton}<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="${item.id}">Eliminar</button></div></td></tr>`; }).join('')}<tr class="cufe-total-row"><td colspan="5">TOTAL</td><td>${currency(totalExpense(expense))}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="cufe-empty cufe-empty--small">Aún no hay facturas.</div>'; }
 function render() { renderExpenseList(); if (elements.detailModal.classList.contains('is-open')) renderDetail(); }
 
 function validate(file) {
@@ -344,8 +440,6 @@ function clearInvoiceForm() {
   elements.invoiceReviewPanel.hidden = true;
   elements.invoiceCapturePanel.hidden = true;
   renderReceiptRequirement();
-  if (elements.ruesStatus) elements.ruesStatus.textContent = 'Consulta la información mercantil del proveedor usando su NIT.';
-  if (elements.ruesResult) { elements.ruesResult.hidden = true; elements.ruesResult.replaceChildren(); }
   ['invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal'].forEach((id) => {
     if (elements[id]) elements[id].value = '';
   });
@@ -560,89 +654,6 @@ function importInvoiceXml(raw) {
   elements.invoiceSourceStatus.textContent='XML DIAN leído. Verifica la información antes de confirmar.';
   elements.invoiceXmlStatus.textContent='Lectura XML completada. Impuestos detectados: '+taxLabel+'. El archivo XML no se guardará.';
   revealInvoiceReview();
-}
-function cleanNit(value) { return String(value || '').replace(/[^0-9]/g,''); }
-function ruesText(value) { return String(value || '').trim(); }
-async function consultRues() {
-  const rawNit = String(elements.invoiceNit.value || '').trim();
-  const nit = cleanNit(rawNit.includes('-') ? rawNit.split('-')[0] : rawNit);
-  if (nit.length < 6) {
-    elements.ruesStatus.textContent = 'Escribe un NIT válido (sin puntos ni guiones) para consultar.';
-    elements.ruesResult.hidden = true;
-    return;
-  }
-  const button = elements.consultRues;
-  button.disabled = true;
-  button.textContent = 'Consultando…';
-  elements.ruesStatus.textContent = 'Buscando el NIT en el conjunto empresarial de Confecámaras publicado en datos.gov.co…';
-  elements.ruesResult.hidden = true;
-  try {
-    const params = new URLSearchParams({ nit, '$limit':'50' });
-    const response = await fetch('https://www.datos.gov.co/resource/c82u-588k.json?' + params.toString(), {
-      headers:{ 'Accept':'application/json' },
-      cache:'no-store'
-    });
-    if (!response.ok) throw new Error('La fuente de datos abiertos respondió HTTP ' + response.status + '.');
-    let rows = await response.json();
-    // Si el usuario digitó el NIT pegado al dígito de verificación y sin guion,
-    // intenta también el número base de nueve dígitos.
-    if ((!Array.isArray(rows) || !rows.length) && !rawNit.includes('-') && nit.length === 10) {
-      const fallbackParams = new URLSearchParams({ nit:nit.slice(0,-1), '$limit':'50' });
-      const fallbackResponse = await fetch('https://www.datos.gov.co/resource/c82u-588k.json?' + fallbackParams.toString(), {
-        headers:{ 'Accept':'application/json' }, cache:'no-store'
-      });
-      if (fallbackResponse.ok) rows = await fallbackResponse.json();
-    }
-    if (!Array.isArray(rows) || !rows.length) {
-      elements.ruesStatus.textContent = 'No se encontraron registros para ese NIT en el conjunto abierto del RUES.';
-      return;
-    }
-    const juridical = rows.filter((row) => /PERSONA JURIDICA|ESAL|SOCIEDAD/i.test(ruesText(row.categoria_matricula) + ' ' + ruesText(row.organizacion_juridica)));
-    const candidates = juridical.length ? juridical : rows;
-    candidates.sort((a,b) => {
-      const activeA = /ACTIVA/i.test(ruesText(a.estado_matricula)) ? 1 : 0;
-      const activeB = /ACTIVA/i.test(ruesText(b.estado_matricula)) ? 1 : 0;
-      return activeB-activeA || ruesText(b.fecha_actualizacion).localeCompare(ruesText(a.fecha_actualizacion));
-    });
-    const item = candidates[0];
-    const name = ruesText(item.razon_social) || [item.primer_nombre,item.segundo_nombre,item.primer_apellido,item.segundo_apellido].map(ruesText).filter(Boolean).join(' ');
-    if (name && !elements.invoiceSupplier.value.trim()) elements.invoiceSupplier.value = name;
-    const fields = [
-      ['Razón social / nombre',name],
-      ['NIT',ruesText(item.nit || item.numero_identificacion) + (item.digito_verificacion ? '-' + ruesText(item.digito_verificacion) : '')],
-      ['Actividad económica principal (CIIU)',ruesText(item.cod_ciiu_act_econ_pri)],
-      ['Actividad económica secundaria',ruesText(item.cod_ciiu_act_econ_sec)],
-      ['Tipo de organización',ruesText(item.organizacion_juridica || item.tipo_sociedad)],
-      ['Categoría de matrícula',ruesText(item.categoria_matricula)],
-      ['Estado de matrícula',ruesText(item.estado_matricula)],
-      ['Cámara de Comercio',ruesText(item.camara_comercio)],
-      ['Matrícula',ruesText(item.matricula)],
-      ['Último año renovado',ruesText(item.ultimo_ano_renovado)],
-      ['Representante legal',ruesText(item.representante_legal)],
-      ['Actualización del registro',ruesText(item.fecha_actualizacion)]
-    ].filter((pair) => pair[1]);
-    elements.ruesResult.replaceChildren();
-    const heading = document.createElement('strong');
-    heading.textContent = 'Información encontrada en RUES';
-    elements.ruesResult.appendChild(heading);
-    const grid = document.createElement('dl');
-    fields.forEach(([label,value]) => {
-      const dt = document.createElement('dt'); dt.textContent = label;
-      const dd = document.createElement('dd'); dd.textContent = value;
-      grid.append(dt,dd);
-    });
-    elements.ruesResult.appendChild(grid);
-    const source = document.createElement('small');
-    source.textContent = 'Fuente: Portal de Datos Abiertos www.datos.gov.co · Confecámaras / RUES. Información mercantil; no reemplaza el RUT ni certifica responsabilidades tributarias.';
-    elements.ruesResult.appendChild(source);
-    elements.ruesResult.hidden = false;
-    elements.ruesStatus.textContent = 'Consulta completada. Verifica la información antes de guardar la factura.';
-  } catch (error) {
-    elements.ruesStatus.textContent = 'No fue posible consultar RUES: ' + (error.message || String(error));
-  } finally {
-    button.disabled = false;
-    button.textContent = 'Consultar RUES';
-  }
 }
 async function readInvoiceXml(file) {
   if(!file) return;
@@ -1070,10 +1081,17 @@ async function exportInvoicesPdf() {
 }
 async function finalizeExpense() { const expense=activeExpense(); if (!expense || !expense.invoices.length) return status('Agrega al menos un gasto antes de generar el cierre.',true); if (!canDownloadDocuments(expense)) return; if (!confirm('Se generarán Legalizaciones.xlsx y Facturas.pdf. La salida y sus soportes permanecerán guardados en Lark.')) return; await exportExcel(); await exportInvoicesPdf(); }
 
+function bindRuesHover() {
+  const handle=(event)=>{
+    const target=event.target.closest?.('[data-rues-nit]');
+    if(target) showRuesTooltip(target);
+  };
+  elements.invoiceTableWrap.addEventListener('pointerover',handle);
+  elements.invoiceTableWrap.addEventListener('focusin',handle);
+}
 function bindActions() {
+  bindRuesHover();
   ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal));
-  elements.consultRues.onclick=consultRues;
-  elements.invoiceNit.addEventListener('keydown',(event)=>{ if(event.key==='Enter'){event.preventDefault();consultRues();} });
   $('[data-action="open-invoice-form"]').onclick=openInvoiceForm;
   document.querySelectorAll('[data-action="cancel-invoice-form"]').forEach((button)=>button.onclick=closeInvoiceForm);
   $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click();
