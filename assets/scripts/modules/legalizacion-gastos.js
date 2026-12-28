@@ -564,7 +564,8 @@ function importInvoiceXml(raw) {
 function cleanNit(value) { return String(value || '').replace(/[^0-9]/g,''); }
 function ruesText(value) { return String(value || '').trim(); }
 async function consultRues() {
-  const nit = cleanNit(elements.invoiceNit.value);
+  const rawNit = String(elements.invoiceNit.value || '').trim();
+  const nit = cleanNit(rawNit.includes('-') ? rawNit.split('-')[0] : rawNit);
   if (nit.length < 6) {
     elements.ruesStatus.textContent = 'Escribe un NIT válido (sin puntos ni guiones) para consultar.';
     elements.ruesResult.hidden = true;
@@ -582,7 +583,16 @@ async function consultRues() {
       cache:'no-store'
     });
     if (!response.ok) throw new Error('La fuente de datos abiertos respondió HTTP ' + response.status + '.');
-    const rows = await response.json();
+    let rows = await response.json();
+    // Si el usuario digitó el NIT pegado al dígito de verificación y sin guion,
+    // intenta también el número base de nueve dígitos.
+    if ((!Array.isArray(rows) || !rows.length) && !rawNit.includes('-') && nit.length === 10) {
+      const fallbackParams = new URLSearchParams({ nit:nit.slice(0,-1), '$limit':'50' });
+      const fallbackResponse = await fetch('https://www.datos.gov.co/resource/c82u-588k.json?' + fallbackParams.toString(), {
+        headers:{ 'Accept':'application/json' }, cache:'no-store'
+      });
+      if (fallbackResponse.ok) rows = await fallbackResponse.json();
+    }
     if (!Array.isArray(rows) || !rows.length) {
       elements.ruesStatus.textContent = 'No se encontraron registros para ese NIT en el conjunto abierto del RUES.';
       return;
