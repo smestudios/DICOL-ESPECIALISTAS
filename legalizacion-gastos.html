@@ -210,105 +210,131 @@
           </button>
         </div>
 
-        <div class="cufe-support-upload" id="documento">
-          <section class="cufe-scan-box" aria-labelledby="invoiceSourceTitle">
-            <p class="cufe-step">Paso 1</p>
-            <h3 id="invoiceSourceTitle">¿Cómo vas a cargar la factura?</h3>
-            <p class="cufe-notice">Primero selecciona si vas a tomar una foto o si ya tienes un archivo PDF de la factura.</p>
-            <div class="cufe-source-options" role="group" aria-label="Tipo de archivo de factura">
-              <button class="cufe-source-option" type="button" data-action="take-photo">
-                <strong>Tomar foto</strong><span>Usa la cámara del dispositivo.</span>
-              </button>
-              <button class="cufe-source-option" type="button" data-action="choose-pdf">
-                <strong>Adjuntar archivo</strong><span>Selecciona una factura en PDF.</span>
-              </button>
+        <div class="cufe-invoice-manager" id="documento">
+          <div class="cufe-toolbar cufe-toolbar--inside cufe-invoice-list-head">
+            <div>
+              <h3>Facturas de esta salida</h3>
+              <p id="saveStatus">Consulta las facturas registradas o agrega una nueva.</p>
             </div>
-            <p class="cufe-field-help" id="invoiceSourceStatus">Aún no has seleccionado el tipo de factura.</p>
-            <div class="cufe-inline-actions"><button class="cufe-button cufe-button--secondary" type="button" data-action="choose-xml">Leer XML DIAN</button><span class="cufe-field-help" id="invoiceXmlStatus">No se ha cargado XML.</span></div>
-            <input id="invoiceXmlFile" type="file" accept=".xml,application/xml,text/xml" hidden />
-            <input id="invoicePhoto" type="file" accept="image/*" capture="environment" hidden />
-            <input id="invoiceSupport" type="file" accept="application/pdf,.pdf" hidden />
-            <input id="cashReceipt" type="file" accept="image/*,application/pdf,.pdf" hidden />
-            <input id="rutDocument" type="file" accept="image/*,application/pdf,.pdf" hidden />
+            <button class="cufe-button cufe-button--primary" type="button" data-action="open-invoice-form">
+              + Agregar factura
+            </button>
+          </div>
 
-            <div class="cufe-requirement" id="supportRequirement" hidden>
+          <div id="invoiceTableWrap"></div>
+
+          <section class="cufe-invoice-capture" id="invoiceCapturePanel" hidden aria-labelledby="invoiceCaptureTitle">
+            <div class="cufe-invoice-capture__head">
               <div>
-                <strong>Soporte firmado</strong>
-                <span>Actívalo sólo si esta foto necesita la firma del jefe.</span>
+                <p class="cufe-step">Nueva factura</p>
+                <h3 id="invoiceCaptureTitle">Agregar factura</h3>
+                <p>Escoge cómo vas a cargarla. Después podrás revisar y corregir todos los datos antes de guardarla.</p>
               </div>
-              <button class="cufe-switch" id="receiptRequirementToggle" type="button" role="switch" aria-checked="false" data-action="toggle-receipt-requirement">
-                <span class="cufe-switch__knob" aria-hidden="true"></span>
-                <span class="cufe-switch__label">Inactivo</span>
-              </button>
+              <button class="cufe-button cufe-button--secondary" type="button" data-action="cancel-invoice-form">Cancelar</button>
             </div>
 
-            <div class="cufe-support-preview" id="supportPreview" hidden>
-              <img id="supportPreviewImage" alt="Vista previa del soporte escaneado" hidden />
-              <p id="supportStatus"></p>
-              <button class="cufe-button cufe-button--danger cufe-button--mini" type="button" data-action="remove-support">Quitar soporte</button>
-            </div>
+            <section class="cufe-scan-box cufe-invoice-capture__source" aria-labelledby="invoiceSourceTitle">
+              <h4 id="invoiceSourceTitle">1. ¿Cómo quieres agregar la factura?</h4>
+              <div class="cufe-source-options cufe-source-options--three" role="group" aria-label="Forma de agregar la factura">
+                <button class="cufe-source-option" type="button" data-action="take-photo">
+                  <strong>Tomar foto</strong>
+                  <span>Captura la factura con la cámara o selecciona una imagen.</span>
+                </button>
+                <button class="cufe-source-option" type="button" data-action="choose-pdf">
+                  <strong>Agregar PDF</strong>
+                  <span>Adjunta el archivo PDF original de la factura.</span>
+                </button>
+                <button class="cufe-source-option" type="button" data-action="choose-xml">
+                  <strong>Agregar XML</strong>
+                  <span>Lee los datos de la factura electrónica DIAN.</span>
+                </button>
+              </div>
+              <p class="cufe-field-help" id="invoiceSourceStatus">Todavía no has seleccionado una forma de carga.</p>
+              <p class="cufe-field-help" id="invoiceXmlStatus">El XML se utiliza para leer los datos; no se almacena en Lark.</p>
+
+              <input id="invoiceXmlFile" type="file" accept=".xml,application/xml,text/xml" hidden />
+              <input id="invoicePhoto" type="file" accept="image/*" capture="environment" hidden />
+              <input id="invoiceSupport" type="file" accept="application/pdf,.pdf" hidden />
+              <input id="cashReceipt" type="file" accept="image/*,application/pdf,.pdf" hidden />
+              <input id="rutDocument" type="file" accept="image/*,application/pdf,.pdf" hidden />
+
+              <div class="cufe-requirement" id="supportRequirement" hidden>
+                <div>
+                  <strong>¿Requiere soporte firmado?</strong>
+                  <span>Actívalo si esta foto debe llevar la firma del jefe.</span>
+                </div>
+                <button class="cufe-switch" id="receiptRequirementToggle" type="button" role="switch" aria-checked="false" data-action="toggle-receipt-requirement">
+                  <span class="cufe-switch__knob" aria-hidden="true"></span>
+                  <span class="cufe-switch__label">Inactivo</span>
+                </button>
+              </div>
+
+              <div class="cufe-support-preview" id="supportPreview" hidden>
+                <img id="supportPreviewImage" alt="Vista previa del soporte escaneado" hidden />
+                <p id="supportStatus"></p>
+                <button class="cufe-button cufe-button--danger cufe-button--mini" type="button" data-action="remove-support">Quitar archivo principal</button>
+              </div>
+            </section>
+
+            <section class="cufe-scan-info cufe-invoice-review" id="invoiceReviewPanel" hidden aria-labelledby="invoiceDataTitle">
+              <p class="cufe-step">2. Verifica la información</p>
+              <h4 id="invoiceDataTitle">Datos de la factura</h4>
+              <p class="cufe-field-help">Revisa y rectifica los datos detectados. Lo que confirmes aquí será lo que se registre en Lark.</p>
+              <div class="cufe-form">
+                <label class="cufe-form__full">Descripción C.O.<textarea id="invoiceDescription" rows="2" placeholder="Detalle del consumo o servicio según la factura"></textarea></label>
+                <label>Fecha<input id="invoiceDate" type="date" /></label>
+                <label>Medio de pago<select id="invoicePayment"><option>Tarjeta Débito</option><option>Tarjeta Crédito</option><option>Consignación bancaria</option><option>Efectivo</option><option>Otro</option></select></label>
+                <label>No. Factura<input id="invoiceNumber" type="text" /></label>
+                <label>NIT proveedor<input id="invoiceNit" type="text" /></label>
+                <label class="cufe-form__full">CUFE<input id="invoiceCUFE" type="text" placeholder="Código único de factura electrónica" /></label>
+                <label class="cufe-form__full">Nombre proveedor<input id="invoiceSupplier" type="text" /></label>
+                <label>Concepto<select id="invoiceConcept"><option>Alimentación</option><option>Hospedaje</option><option>Lavandería</option><option>Combustible</option><option>Peajes</option><option>Otros</option><option>Parqueadero</option></select></label>
+                <label>Subtotal<input id="invoiceAmount" type="number" min="0" step="0.01" required /></label>
+                <label>Impuesto IVA<input id="invoiceIVA" type="number" min="0" step="0.01" value="0" /></label>
+                <label>Impuesto INC<input id="invoiceINC" type="number" min="0" step="0.01" value="0" /></label>
+                <label>Propina<input id="invoiceTip" type="number" min="0" step="0.01" value="0" /></label>
+                <label>Retención en la fuente<input id="invoiceWithholding" type="number" min="0" step="0.01" value="0" /></label>
+                <label>Noches de hospedaje<input id="invoiceNights" type="number" min="0" step="1" /></label>
+                <label>Número de personas<input id="invoicePeople" type="number" min="0" step="1" /></label>
+                <label>Total calculado<input id="invoiceTotal" type="number" readonly /></label>
+                <p class="cufe-field-help cufe-form__full">Total = Subtotal + IVA + INC + Propina − Retención en la fuente.</p>
+              </div>
+
+              <div class="cufe-extra-supports">
+                <div class="cufe-extra-supports__intro">
+                  <strong>Soportes adicionales</strong>
+                  <span>Opcionales. Puedes adjuntar el recibo firmado o el RUT del proveedor antes de guardar.</span>
+                </div>
+                <div class="cufe-extra-supports__item">
+                  <button class="cufe-button cufe-button--secondary" type="button" data-action="choose-receipt">+ Adjuntar recibo firmado</button>
+                  <span class="cufe-field-help" id="receiptSupportStatus">Sin archivo adjunto</span>
+                </div>
+                <div class="cufe-extra-supports__item">
+                  <button class="cufe-button cufe-button--secondary" type="button" data-action="choose-rut">+ Adjuntar RUT</button>
+                  <span class="cufe-field-help" id="rutSupportStatus">Sin archivo adjunto</span>
+                </div>
+              </div>
+
+              <div class="cufe-inline-actions cufe-invoice-review__actions">
+                <button class="cufe-button cufe-button--primary" type="button" data-action="add-invoice">Confirmar y guardar factura</button>
+                <button class="cufe-button cufe-button--secondary" type="button" data-action="cancel-invoice-form">Cancelar</button>
+              </div>
+            </section>
           </section>
 
-          <section class="cufe-scan-info" aria-labelledby="invoiceDataTitle">
-            <p class="cufe-step">Paso 2</p>
-            <h3 id="invoiceDataTitle">Datos de Factura</h3>
-            <p class="cufe-field-help">Completa los datos de la factura. Los impuestos y el total se almacenan en sus columnas correspondientes de Lark.</p>
-            <div class="cufe-form">
-              <label class="cufe-form__full">Descripción C.O.<textarea id="invoiceDescription" rows="2" placeholder="Detalle del consumo o servicio según la factura"></textarea></label>
-              <label>Fecha<input id="invoiceDate" type="date" /></label>
-              <label>Medio de pago<select id="invoicePayment"><option>Tarjeta Débito</option><option>Tarjeta Crédito</option><option>Consignación bancaria</option><option>Efectivo</option><option>Otro</option></select></label>
-              <label>No. Factura<input id="invoiceNumber" type="text" /></label>
-              <label>NIT proveedor<input id="invoiceNit" type="text" /></label>
-              <label class="cufe-form__full">CUFE<input id="invoiceCUFE" type="text" placeholder="Código único de factura electrónica" /></label>
-              <label class="cufe-form__full">Nombre proveedor<input id="invoiceSupplier" type="text" /></label>
-              <label>Concepto<select id="invoiceConcept"><option>Alimentación</option><option>Hospedaje</option><option>Lavandería</option><option>Combustible</option><option>Peajes</option><option>Otros</option><option>Parqueadero</option></select></label>
-              <label>Subtotal<input id="invoiceAmount" type="number" min="0" step="0.01" required /></label>
-              <label>Impuesto IVA<input id="invoiceIVA" type="number" min="0" step="0.01" value="0" /></label>
-              <label>Impuesto INC<input id="invoiceINC" type="number" min="0" step="0.01" value="0" /></label>
-              <label>Propina<input id="invoiceTip" type="number" min="0" step="0.01" value="0" /></label>
-              <label>Retención en la fuente<input id="invoiceWithholding" type="number" min="0" step="0.01" value="0" /></label>
-              <label>Noches de hospedaje<input id="invoiceNights" type="number" min="0" step="1" /></label>
-              <label>Número de personas<input id="invoicePeople" type="number" min="0" step="1" /></label>
-              <label>Total calculado<input id="invoiceTotal" type="number" readonly /></label>
-              <p class="cufe-field-help cufe-form__full">Total = Subtotal + IVA + INC + Propina − Retención en la fuente. La propina se registra únicamente cuando esté identificada en la factura.</p>
+          <div class="cufe-toolbar cufe-toolbar--inside cufe-invoice-downloads">
+            <div>
+              <h3>Documentos de la salida</h3>
+              <p>Descarga los soportes y el formato de legalización.</p>
             </div>
             <div class="cufe-inline-actions">
-              <button class="cufe-button cufe-button--primary" type="button" data-action="add-invoice">+ Agregar factura</button>
-              <button class="cufe-button cufe-button--secondary" type="button" data-action="clear-invoice">Limpiar</button>
+              <button class="cufe-button cufe-button--blue" type="button" data-action="download-excel">Descargar Legalizaciones.xlsx</button>
+              <button class="cufe-button cufe-button--primary" type="button" data-action="download-supports">Descargar Facturas.pdf</button>
+              <button class="cufe-button cufe-button--danger" type="button" data-action="finalize-expense">Generar documentos de cierre</button>
             </div>
-          </section>
+          </div>
         </div>
 
-        <div class="cufe-toolbar cufe-toolbar--inside">
-          <div>
-            <h3>Facturas de esta salida</h3>
-            <p id="saveStatus">Selecciona una salida</p>
-          </div>
-          <div class="cufe-inline-actions">
-            <button
-              class="cufe-button cufe-button--blue"
-              type="button"
-              data-action="download-excel"
-            >
-              Descargar Legalizaciones.xlsx
-            </button>
-            <button
-              class="cufe-button cufe-button--primary"
-              type="button"
-              data-action="download-supports"
-            >
-              Descargar Facturas.pdf
-            </button>
-            <button
-              class="cufe-button cufe-button--danger"
-              type="button"
-              data-action="finalize-expense"
-            >
-              Generar documentos de cierre
-            </button>
-          </div>
-        </div>
-        <div id="invoiceTableWrap"></div>
       </div>
     </section>
 
