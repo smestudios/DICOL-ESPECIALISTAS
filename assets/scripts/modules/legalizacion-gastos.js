@@ -4,7 +4,7 @@ const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
 const state = { expenses: [], partners: [], specialists: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRut: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
-const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','invoiceCapturePanel','invoiceReviewPanel','receiptSupportStatus','rutSupportStatus','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
+const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','consultRues','ruesStatus','ruesResult','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','invoiceCapturePanel','invoiceReviewPanel','receiptSupportStatus','rutSupportStatus','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function dateForInput(value) {
@@ -344,6 +344,8 @@ function clearInvoiceForm() {
   elements.invoiceReviewPanel.hidden = true;
   elements.invoiceCapturePanel.hidden = true;
   renderReceiptRequirement();
+  if (elements.ruesStatus) elements.ruesStatus.textContent = 'Consulta la información mercantil del proveedor usando su NIT.';
+  if (elements.ruesResult) { elements.ruesResult.hidden = true; elements.ruesResult.replaceChildren(); }
   ['invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal'].forEach((id) => {
     if (elements[id]) elements[id].value = '';
   });
@@ -558,6 +560,79 @@ function importInvoiceXml(raw) {
   elements.invoiceSourceStatus.textContent='XML DIAN leído. Verifica la información antes de confirmar.';
   elements.invoiceXmlStatus.textContent='Lectura XML completada. Impuestos detectados: '+taxLabel+'. El archivo XML no se guardará.';
   revealInvoiceReview();
+}
+function cleanNit(value) { return String(value || '').replace(/[^0-9]/g,''); }
+function ruesText(value) { return String(value || '').trim(); }
+async function consultRues() {
+  const nit = cleanNit(elements.invoiceNit.value);
+  if (nit.length < 6) {
+    elements.ruesStatus.textContent = 'Escribe un NIT válido (sin puntos ni guiones) para consultar.';
+    elements.ruesResult.hidden = true;
+    return;
+  }
+  const button = elements.consultRues;
+  button.disabled = true;
+  button.textContent = 'Consultando…';
+  elements.ruesStatus.textContent = 'Buscando el NIT en el conjunto empresarial de Confecámaras publicado en datos.gov.co…';
+  elements.ruesResult.hidden = true;
+  try {
+    const params = new URLSearchParams({ nit, '$limit':'50' });
+    const response = await fetch('https://www.datos.gov.co/resource/c82u-588k.json?' + params.toString(), {
+      headers:{ 'Accept':'application/json' },
+      cache:'no-store'
+    });
+    if (!response.ok) throw new Error('La fuente de datos abiertos respondió HTTP ' + response.status + '.');
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.length) {
+      elements.ruesStatus.textContent = 'No se encontraron registros para ese NIT en el conjunto abierto del RUES.';
+      return;
+    }
+    const juridical = rows.filter((row) => /PERSONA JURIDICA|ESAL|SOCIEDAD/i.test(ruesText(row.categoria_matricula) + ' ' + ruesText(row.organizacion_juridica)));
+    const candidates = juridical.length ? juridical : rows;
+    candidates.sort((a,b) => {
+      const activeA = /ACTIVA/i.test(ruesText(a.estado_matricula)) ? 1 : 0;
+      const activeB = /ACTIVA/i.test(ruesText(b.estado_matricula)) ? 1 : 0;
+      return activeB-activeA || ruesText(b.fecha_actualizacion).localeCompare(ruesText(a.fecha_actualizacion));
+    });
+    const item = candidates[0];
+    const name = ruesText(item.razon_social) || [item.primer_nombre,item.segundo_nombre,item.primer_apellido,item.segundo_apellido].map(ruesText).filter(Boolean).join(' ');
+    if (name && !elements.invoiceSupplier.value.trim()) elements.invoiceSupplier.value = name;
+    const fields = [
+      ['Razón social / nombre',name],
+      ['NIT',ruesText(item.nit || item.numero_identificacion) + (item.digito_verificacion ? '-' + ruesText(item.digito_verificacion) : '')],
+      ['Actividad económica principal (CIIU)',ruesText(item.cod_ciiu_act_econ_pri)],
+      ['Actividad económica secundaria',ruesText(item.cod_ciiu_act_econ_sec)],
+      ['Tipo de organización',ruesText(item.organizacion_juridica || item.tipo_sociedad)],
+      ['Categoría de matrícula',ruesText(item.categoria_matricula)],
+      ['Estado de matrícula',ruesText(item.estado_matricula)],
+      ['Cámara de Comercio',ruesText(item.camara_comercio)],
+      ['Matrícula',ruesText(item.matricula)],
+      ['Último año renovado',ruesText(item.ultimo_ano_renovado)],
+      ['Representante legal',ruesText(item.representante_legal)],
+      ['Actualización del registro',ruesText(item.fecha_actualizacion)]
+    ].filter((pair) => pair[1]);
+    elements.ruesResult.replaceChildren();
+    const heading = document.createElement('strong');
+    heading.textContent = 'Información encontrada en RUES';
+    elements.ruesResult.appendChild(heading);
+    const grid = document.createElement('dl');
+    fields.forEach(([label,value]) => {
+      const dt = document.createElement('dt'); dt.textContent = label;
+      const dd = document.createElement('dd'); dd.textContent = value;
+      grid.append(dt,dd);
+    });
+    elements.ruesResult.appendChild(grid);
+    const source = document.createElement('small');
+    source.textContent = 'Fuente: Portal de Datos Abiertos www.datos.gov.co · Confecámaras / RUES. Información mercantil; no reemplaza el RUT ni certifica responsabilidades tributarias.';
+    elements.ruesResult.appendChild(source);
+    elements.ruesResult.hidden = false;
+    elements.ruesStatus.textContent = 'Consulta completada. Verifica la información antes de guardar la factura.';
+  } catch (error) {
+    elements.ruesStatus.textContent = 'No fue posible consultar RUES: ' + (error.message || String(error));
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Consultar RUES';
+  }
 }
 async function readInvoiceXml(file) {
   if(!file) return;
@@ -987,6 +1062,8 @@ async function finalizeExpense() { const expense=activeExpense(); if (!expense |
 
 function bindActions() {
   ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal));
+  elements.consultRues.onclick=consultRues;
+  elements.invoiceNit.addEventListener('keydown',(event)=>{ if(event.key==='Enter'){event.preventDefault();consultRues();} });
   $('[data-action="open-invoice-form"]').onclick=openInvoiceForm;
   document.querySelectorAll('[data-action="cancel-invoice-form"]').forEach((button)=>button.onclick=closeInvoiceForm);
   $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click();
