@@ -3,8 +3,8 @@ import { DICOL_CONFIG } from '../config/dicol-config.js';
 const MAX_SUPPORT_BYTES = 10 * 1024 * 1024;
 const TEMPLATE_URL = 'assets/templates/S-CON-FO-02.6%20LEGALIZACION%20DE%20GASTOS.%20v%202.0.xlsx';
 const $ = (selector) => document.querySelector(selector);
-const state = { expenses: [], partners: [], specialists: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
-const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
+const state = { expenses: [], partners: [], specialists: [], activeId: null, editingId: null, pendingSupport: null, pendingReceipt: null, pendingRut: null, pendingRequiresReceipt: false, pendingXmlText: '', pendingXmlDetails: '', pendingXmlTotal: null, pendingXmlRead: false, pendingXmlNeedsReview: false, receiptInvoiceId: null, rutInvoiceId: null, session: null, busyCount: 0, noticeTimer: null, backendVersion: null, viewerObjectUrl: null, viewerRequestId: 0 };
+const elements = Object.fromEntries(['expenseModal','detailModal','expenseModalTitle','expenseForm','expenseName','expensePartner','expenseSpecialistField','expenseSpecialist','expenseSpecialistHelp','expenseOwner','expenseOwnerHelp','expenseIdentification','expenseRole','expenseCostCenter','expenseRoute','expenseLegalizationType','expenseAdvance','expenseDate','expenseDestination','expenseStatus','expenseNotes','expenseList','search','saveStatus','appNotice','detailTitle','detailMeta','invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoicePayment','invoiceConcept','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal','invoiceXmlFile','invoiceXmlStatus','invoiceSupport','invoicePhoto','cashReceipt','rutDocument','supportPreview','supportPreviewImage','supportStatus','invoiceSourceStatus','supportRequirement','receiptRequirementToggle','invoiceTableWrap','invoiceCapturePanel','invoiceReviewPanel','receiptSupportStatus','rutSupportStatus','busyModal','busyMessage','supportViewerModal','supportViewerTitle','supportViewerMeta','supportViewerChoices','supportViewerContent','supportViewerStatus'].map((id) => [id, $(`#${id}`)]));
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function dateForInput(value) {
@@ -251,19 +251,100 @@ function renderExpenseList() { const query = elements.search.value.toLowerCase()
 function renderDetail() { const expense = activeExpense(); if (!expense) return; elements.detailTitle.textContent = expense.name; elements.detailMeta.textContent = `${formatDate(expense.date)} · ${expense.owner || '-'} · ${expense.destination || '-'} · ${(expense.invoices || []).length} facturas`; const invoices = orderedInvoices(expense); elements.invoiceTableWrap.innerHTML = invoices.length ? `<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>${invoices.map((item,index) => { const receiptButton = item.requiresReceipt ? `<button class="cufe-button cufe-button--mini ${item.receiptUrl ? 'cufe-button--support-ready' : 'cufe-button--support-pending'}" data-add-receipt="${item.id}">${item.receiptUrl ? 'Reemplazar soporte' : '+ Soporte'}</button>` : ''; const rutButton = item.supportKind === 'image' ? `<button class="cufe-button cufe-button--mini ${item.rutUrl ? 'cufe-button--support-ready' : 'cufe-button--secondary'}" data-add-rut="${item.id}">${item.rutUrl ? 'Reemplazar RUT' : '+ RUT'}</button>` : ''; const hasViewableFiles = Boolean(item.supportUrl || item.supportPath || item.receiptUrl || item.receiptPath || item.rutUrl || item.rutPath); const viewButton = hasViewableFiles ? `<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="${item.id}" aria-label="Ver archivos de factura ${escapeHtml(item.number || '')}" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>` : ''; return `<tr><td>${index+1}</td><td>${escapeHtml(formatDate(item.date))}</td><td>${escapeHtml(item.number)}</td><td>${escapeHtml(item.supplier)}</td><td>${currency(item.amount)}</td><td>${item.supportUrl ? '✓ Principal' : 'Pendiente'}${item.requiresReceipt ? (item.receiptUrl ? ' · soporte firmado' : ' · requiere firma') : ''}${item.rutUrl ? ' · RUT' : ''}</td><td><div class="cufe-row-actions">${receiptButton}${rutButton}${viewButton}<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="${item.id}">Eliminar</button></div></td></tr>`; }).join('')}<tr class="cufe-total-row"><td colspan="4">TOTAL</td><td>${currency(totalExpense(expense))}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="cufe-empty cufe-empty--small">Aún no hay facturas.</div>'; }
 function render() { renderExpenseList(); if (elements.detailModal.classList.contains('is-open')) renderDetail(); }
 
-function validate(file) { if (!file) return false; if (file.size > MAX_SUPPORT_BYTES) { status('Cada soporte puede pesar máximo 10 MB.'); return false; } if (file.type.startsWith('image/') && !['image/jpeg','image/png'].includes(file.type)) { status('Usa una imagen JPG o PNG para que pueda incluirse correctamente en Facturas.pdf.'); return false; } return true; }
-function renderReceiptRequirement() { const isPhoto = state.pendingSupport?.type.startsWith('image/'); elements.supportRequirement.hidden = !isPhoto; elements.receiptRequirementToggle.setAttribute('aria-checked', String(state.pendingRequiresReceipt)); elements.receiptRequirementToggle.classList.toggle('is-active', state.pendingRequiresReceipt); elements.receiptRequirementToggle.querySelector('.cufe-switch__label').textContent = state.pendingRequiresReceipt ? 'Activo' : 'Inactivo'; }
-function showPending(file, receipt = false) { if (!validate(file)) return; if (receipt) { state.pendingReceipt = file; return; } state.pendingSupport = file; state.pendingRequiresReceipt = false; elements.invoiceSourceStatus.textContent = file.type.startsWith('image/') ? 'Foto seleccionada. Define abajo si requiere soporte firmado.' : 'Archivo PDF seleccionado.'; elements.supportPreview.hidden = false; elements.supportStatus.textContent = `Factura: ${file.name}`; renderReceiptRequirement(); }
-function toggleReceiptRequirement() { if (!state.pendingSupport?.type.startsWith('image/')) return; state.pendingRequiresReceipt = !state.pendingRequiresReceipt; renderReceiptRequirement(); elements.supportStatus.textContent = `Factura: ${state.pendingSupport.name}${state.pendingRequiresReceipt ? ' · Soporte firmado activo' : ''}`; }
-function clearInvoiceForm() {
-  state.pendingSupport = null; state.pendingReceipt = null; state.pendingRequiresReceipt = false;
-  state.pendingXmlText = ''; state.pendingXmlDetails = ''; state.pendingXmlTotal = null; state.pendingXmlRead = false; state.pendingXmlNeedsReview = false;
-  elements.invoicePhoto.value = ''; elements.invoiceSupport.value = ''; elements.invoiceXmlFile.value = ''; elements.cashReceipt.value = '';
-  elements.supportPreview.hidden = true; elements.invoiceSourceStatus.textContent = 'Aún no has seleccionado el tipo de factura.';
-  elements.invoiceXmlStatus.textContent = 'No se ha cargado XML.';
+function validate(file) {
+  if (!file) return false;
+  if (file.size > MAX_SUPPORT_BYTES) { status('Cada soporte puede pesar máximo 10 MB.'); return false; }
+  if (file.type.startsWith('image/') && !['image/jpeg','image/png'].includes(file.type)) {
+    status('Usa una imagen JPG o PNG para que pueda incluirse correctamente en Facturas.pdf.');
+    return false;
+  }
+  return true;
+}
+function renderReceiptRequirement() {
+  const isPhoto = Boolean(state.pendingSupport?.type?.startsWith('image/'));
+  elements.supportRequirement.hidden = !isPhoto;
+  elements.receiptRequirementToggle.setAttribute('aria-checked', String(state.pendingRequiresReceipt));
+  elements.receiptRequirementToggle.classList.toggle('is-active', state.pendingRequiresReceipt);
+  elements.receiptRequirementToggle.querySelector('.cufe-switch__label').textContent = state.pendingRequiresReceipt ? 'Activo' : 'Inactivo';
+}
+function openInvoiceForm() {
+  clearInvoiceForm();
+  elements.invoiceCapturePanel.hidden = false;
+}
+function closeInvoiceForm() {
+  clearInvoiceForm();
+}
+function revealInvoiceReview() {
+  elements.invoiceReviewPanel.hidden = false;
+}
+function showPending(file) {
+  if (!validate(file)) return;
+  state.pendingSupport = file;
+  state.pendingRequiresReceipt = false;
+  state.pendingXmlText = '';
+  state.pendingXmlDetails = '';
+  state.pendingXmlTotal = null;
+  state.pendingXmlRead = false;
+  state.pendingXmlNeedsReview = false;
+  elements.invoiceXmlStatus.textContent = 'No se ha cargado XML. Puedes continuar con los datos del archivo.';
+  elements.invoiceSourceStatus.textContent = file.type.startsWith('image/')
+    ? 'Foto seleccionada. Completa los datos y define si necesita soporte firmado.'
+    : 'PDF seleccionado. Completa o rectifica los datos de la factura.';
+  elements.supportPreview.hidden = false;
+  elements.supportStatus.textContent = 'Factura principal: ' + file.name;
+  revealInvoiceReview();
   renderReceiptRequirement();
-  ['invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal'].forEach((id) => { if (elements[id]) elements[id].value = ''; });
-  ['invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id) => { if (elements[id]) elements[id].value = '0'; });
+}
+function clearPrimarySupport() {
+  state.pendingSupport = null;
+  state.pendingRequiresReceipt = false;
+  elements.invoicePhoto.value = '';
+  elements.invoiceSupport.value = '';
+  elements.supportPreview.hidden = true;
+  elements.invoiceSourceStatus.textContent = 'Selecciona una forma de carga para continuar.';
+  renderReceiptRequirement();
+}
+function toggleReceiptRequirement() {
+  if (!state.pendingSupport?.type?.startsWith('image/')) return;
+  state.pendingRequiresReceipt = !state.pendingRequiresReceipt;
+  renderReceiptRequirement();
+  elements.supportStatus.textContent = 'Factura: ' + state.pendingSupport.name +
+    (state.pendingRequiresReceipt ? ' · Requiere soporte firmado' : '');
+}
+function setAdditionalSupportStatus(element,file) {
+  if (element) element.textContent = file ? 'Adjunto: ' + file.name : 'Sin archivo adjunto';
+}
+function clearInvoiceForm() {
+  state.pendingSupport = null;
+  state.pendingReceipt = null;
+  state.pendingRut = null;
+  state.pendingRequiresReceipt = false;
+  state.pendingXmlText = '';
+  state.pendingXmlDetails = '';
+  state.pendingXmlTotal = null;
+  state.pendingXmlRead = false;
+  state.pendingXmlNeedsReview = false;
+  state.receiptInvoiceId = null;
+  state.rutInvoiceId = null;
+  elements.invoicePhoto.value = '';
+  elements.invoiceSupport.value = '';
+  elements.invoiceXmlFile.value = '';
+  elements.cashReceipt.value = '';
+  elements.rutDocument.value = '';
+  elements.supportPreview.hidden = true;
+  elements.invoiceSourceStatus.textContent = 'Todavía no has seleccionado una forma de carga.';
+  elements.invoiceXmlStatus.textContent = 'El XML se utiliza para leer los datos; no se almacena en Lark.';
+  setAdditionalSupportStatus(elements.receiptSupportStatus,null);
+  setAdditionalSupportStatus(elements.rutSupportStatus,null);
+  elements.invoiceReviewPanel.hidden = true;
+  elements.invoiceCapturePanel.hidden = true;
+  renderReceiptRequirement();
+  ['invoiceDate','invoiceNumber','invoiceNit','invoiceSupplier','invoiceDescription','invoiceCUFE','invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding','invoiceNights','invoicePeople','invoiceTotal'].forEach((id) => {
+    if (elements[id]) elements[id].value = '';
+  });
+  ['invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id) => {
+    if (elements[id]) elements[id].value = '0';
+  });
   updateInvoiceTotal();
 }
 function base64(bytes) { let binary = ''; for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(binary); }
@@ -455,6 +536,13 @@ function importInvoiceXml(raw) {
 
   // El XML solo se usa para llenar el formulario. Nunca se conserva ni se envía
   // el archivo XML original a Lark.
+  // Si se eligió XML, no debe quedar seleccionado un PDF/foto de una carga anterior.
+  state.pendingSupport=null;
+  state.pendingRequiresReceipt=false;
+  elements.invoicePhoto.value='';
+  elements.invoiceSupport.value='';
+  elements.supportPreview.hidden=true;
+  renderReceiptRequirement();
   state.pendingXmlText='';
   state.pendingXmlDetails=details.join(' | ');
   state.pendingXmlTotal=payable ? xmlMoney(payable) : null;
@@ -462,7 +550,9 @@ function importInvoiceXml(raw) {
   state.pendingXmlNeedsReview=needsReview;
   const taxLabel=needsReview?'Revisar XML':
     [iva>0?'IVA':'',inc>0?'INC':'',rete>0?'Retenciones':''].filter(Boolean).join(' + ') || 'Sin impuesto';
-  elements.invoiceXmlStatus.textContent='XML leído. Impuestos detectados: '+taxLabel+'. Verifica los valores antes de guardar.';
+  elements.invoiceSourceStatus.textContent='XML DIAN leído. Verifica la información antes de confirmar.';
+  elements.invoiceXmlStatus.textContent='Lectura XML completada. Impuestos detectados: '+taxLabel+'. El archivo XML no se guardará.';
+  revealInvoiceReview();
 }
 async function readInvoiceXml(file) {
   if(!file) return;
@@ -495,13 +585,16 @@ function updateInvoiceTotal() {
 async function addInvoice() {
   const expense = activeExpense();
   if (!expense) return;
-  if (!state.pendingSupport && !state.pendingXmlRead) return status('Adjunta un PDF/imagen o carga un XML para completar los datos de la factura.');
+  if (!state.pendingSupport && !state.pendingXmlRead) {
+    return status('Selecciona una foto, un PDF o un XML antes de confirmar la factura.');
+  }
   const subtotal = Number(elements.invoiceAmount.value) || 0;
   if (subtotal <= 0) return status('Ingresa un subtotal mayor que cero.',true);
   const isPhoto = Boolean(state.pendingSupport?.type?.startsWith('image/'));
   const invoiceId = createId('GAS');
   const supportId = createId('SOP');
   const receiptId = state.pendingReceipt ? createId('REC') : '';
+  const rutId = state.pendingRut ? createId('RUT') : '';
   const iva = Number(elements.invoiceIVA.value) || 0;
   const inc = Number(elements.invoiceINC.value) || 0;
   const tip = Number(elements.invoiceTip.value) || 0;
@@ -529,22 +622,27 @@ async function addInvoice() {
     Estado_lectura_XML:state.pendingXmlRead ? 'Leído' : 'Pendiente',
     Tipo_impuesto_detectado:state.pendingXmlNeedsReview ? 'Revisar XML' : state.pendingXmlRead ? (iva>0&&inc>0?'IVA + INC':iva>0?'IVA':inc>0?'INC':'Sin impuesto') : detectedTaxType(iva,inc),
     Requiere_recibo_firmado:state.pendingRequiresReceipt,
-    // No se guarda el XML original: solo se conservan los datos/impuestos extraídos.
+    // El XML original no se envía a Lark. Solo se guardan los datos derivados.
     Detalle_impuestos_XML:state.pendingXmlDetails || undefined,
     Total_XML:state.pendingXmlTotal ?? undefined,
     Diferencia_XML:state.pendingXmlTotal === null ? undefined : total - state.pendingXmlTotal
   };
   try {
-    status('Subiendo soportes…');
-    const saved = await duringUpdate('Preparando PDF y guardando el gasto en Lark…',async () => {
-      // Si se cargó un PDF/imagen se conserva ese archivo. Si solo se cargó XML,
-      // se genera una representación PDF con los datos revisados del formulario.
+    status('Subiendo soportes y guardando factura…');
+    const saved = await duringUpdate('Preparando archivos y guardando la factura en Lark…',async () => {
+      // Con PDF/foto se conserva el original. Con XML se genera el PDF informativo.
       const invoiceFile = state.pendingSupport || (state.pendingXmlRead ? await createXmlInvoicePdfFile() : null);
-      if (!invoiceFile) throw new Error('No hay un PDF, imagen o XML válido para adjuntar.');
+      if (!invoiceFile) throw new Error('No hay una foto, PDF o XML válido para adjuntar.');
       const main = await upload(invoiceFile,expense.id,invoiceId,'factura',supportId);
-      const receipt = state.pendingReceipt ? await upload(state.pendingReceipt,expense.id,invoiceId,'recibo-caja',receiptId) : null;
+      const receipt = state.pendingReceipt
+        ? await upload(state.pendingReceipt,expense.id,invoiceId,'recibo-caja',receiptId)
+        : null;
+      const rut = state.pendingRut
+        ? await upload(state.pendingRut,expense.id,invoiceId,'rut',rutId)
+        : null;
       invoiceFields.Factura_PDF_o_imagen = main.path || main.url;
       if (receipt) invoiceFields.Recibo_firmado = receipt.path || receipt.url;
+      if (rut) invoiceFields.RUT_proveedor = rut.path || rut.url;
       return api('saveInvoice',invoiceFields);
     });
     const normalized = normalizeInvoice({...invoiceFields,...saved,
@@ -552,13 +650,22 @@ async function addInvoice() {
       supportPath:saved?.supportPath || invoiceFields.Factura_PDF_o_imagen,
       supportKind:isPhoto ? 'image' : 'pdf',
       requiresReceipt:state.pendingRequiresReceipt,
-      receiptUrl:saved?.receiptUrl || invoiceFields.Recibo_firmado || '',
-      supportId:supportId, receiptId:receiptId
+      receiptUrl:saved?.receiptUrl || '',
+      receiptPath:saved?.receiptPath || invoiceFields.Recibo_firmado || '',
+      rutUrl:saved?.rutUrl || '',
+      rutPath:saved?.rutPath || invoiceFields.RUT_proveedor || '',
+      supportId:supportId,
+      receiptId:receiptId,
+      rutId:rutId
     });
     expense.invoices.push(normalized);
-    clearInvoiceForm(); renderDetail(); renderExpenseList();
-    status('Gasto y soportes guardados correctamente.');
-  } catch (error) { status(error.message,true); }
+    clearInvoiceForm();
+    renderDetail();
+    renderExpenseList();
+    status('Factura y soportes guardados correctamente.');
+  } catch (error) {
+    status(error.message,true);
+  }
 }
 async function addReceipt(invoiceId) {
   const expense = activeExpense(); const file = state.pendingReceipt; if (!expense || !file) return;
@@ -941,5 +1048,71 @@ async function exportInvoicesPdf() {
 }
 async function finalizeExpense() { const expense=activeExpense(); if (!expense || !expense.invoices.length) return status('Agrega al menos un gasto antes de generar el cierre.',true); if (!canDownloadDocuments(expense)) return; if (!confirm('Se generarán Legalizaciones.xlsx y Facturas.pdf. La salida y sus soportes permanecerán guardados en Lark.')) return; await exportExcel(); await exportInvoicesPdf(); }
 
-function bindActions() { ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal)); $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click(); elements.invoiceXmlFile.onchange=()=>readInvoiceXml(elements.invoiceXmlFile.files[0]); $('[data-action="create-expense"]').onclick=()=>showExpenseModal(); document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal)); $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal); $('[data-action="close-support-viewer"]').onclick=closeSupportViewer; $('[data-action="save-expense"]').onclick=saveExpense; elements.expenseSpecialist.onchange=()=>{const person=state.specialists.find((item)=>item.id===elements.expenseSpecialist.value);if(person)elements.expenseOwner.value=person.name;}; $('[data-action="add-invoice"]').onclick=addInvoice; $('[data-action="clear-invoice"]').onclick=clearInvoiceForm; $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click(); $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click(); $('[data-action="remove-support"]').onclick=clearInvoiceForm; $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement; elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]); elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]); elements.cashReceipt.onchange=()=>{ const file=elements.cashReceipt.files[0]; if (!file) return; if (!validate(file)) return; state.pendingReceipt=file; addReceipt(state.receiptInvoiceId); }; elements.rutDocument.onchange=()=>{ const file=elements.rutDocument.files[0]; if (!file) return; if (!validate(file)) return; addRut(state.rutInvoiceId, file); }; $('[data-action="download-excel"]').onclick=exportExcel; $('[data-action="download-supports"]').onclick=exportInvoicesPdf; $('[data-action="finalize-expense"]').onclick=finalizeExpense; elements.search.oninput=renderExpenseList; elements.expenseList.onclick=(event)=>{const target=event.target.closest('[data-open],[data-edit],[data-delete]');if(!target)return;const id=target.dataset.open||target.dataset.edit||target.dataset.delete;if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}if(target.dataset.edit)showExpenseModal(id);if(target.dataset.delete)deleteExpense(id);};elements.invoiceTableWrap.onclick=(event)=>{const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;if(viewId){openInvoiceViewer(viewId);return;}const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;if(id)removeInvoice(id);}; }
+function bindActions() {
+  ['invoiceAmount','invoiceIVA','invoiceINC','invoiceTip','invoiceWithholding'].forEach((id)=>elements[id].addEventListener('input',updateInvoiceTotal));
+  $('[data-action="open-invoice-form"]').onclick=openInvoiceForm;
+  document.querySelectorAll('[data-action="cancel-invoice-form"]').forEach((button)=>button.onclick=closeInvoiceForm);
+  $('[data-action="choose-xml"]').onclick=()=>elements.invoiceXmlFile.click();
+  elements.invoiceXmlFile.onchange=()=>readInvoiceXml(elements.invoiceXmlFile.files[0]);
+  $('[data-action="create-expense"]').onclick=()=>showExpenseModal();
+  document.querySelectorAll('[data-action="close-expense-modal"]').forEach((button)=>button.onclick=()=>closeModal(elements.expenseModal));
+  $('[data-action="close-detail-modal"]').onclick=()=>closeModal(elements.detailModal);
+  $('[data-action="close-support-viewer"]').onclick=closeSupportViewer;
+  $('[data-action="save-expense"]').onclick=saveExpense;
+  elements.expenseSpecialist.onchange=()=>{
+    const person=state.specialists.find((item)=>item.id===elements.expenseSpecialist.value);
+    if(person)elements.expenseOwner.value=person.name;
+  };
+  $('[data-action="add-invoice"]').onclick=addInvoice;
+  $('[data-action="take-photo"]').onclick=()=>elements.invoicePhoto.click();
+  $('[data-action="choose-pdf"]').onclick=()=>elements.invoiceSupport.click();
+  $('[data-action="remove-support"]').onclick=clearPrimarySupport;
+  $('[data-action="toggle-receipt-requirement"]').onclick=toggleReceiptRequirement;
+  $('[data-action="choose-receipt"]').onclick=()=>elements.cashReceipt.click();
+  $('[data-action="choose-rut"]').onclick=()=>elements.rutDocument.click();
+  elements.invoicePhoto.onchange=()=>showPending(elements.invoicePhoto.files[0]);
+  elements.invoiceSupport.onchange=()=>showPending(elements.invoiceSupport.files[0]);
+  elements.cashReceipt.onchange=()=>{
+    const file=elements.cashReceipt.files[0];
+    if(!file)return;
+    if(!validate(file)){elements.cashReceipt.value='';return;}
+    state.pendingReceipt=file;
+    if(state.receiptInvoiceId) addReceipt(state.receiptInvoiceId);
+    else setAdditionalSupportStatus(elements.receiptSupportStatus,file);
+  };
+  elements.rutDocument.onchange=()=>{
+    const file=elements.rutDocument.files[0];
+    if(!file)return;
+    if(!validate(file)){elements.rutDocument.value='';return;}
+    state.pendingRut=file;
+    if(state.rutInvoiceId) addRut(state.rutInvoiceId,file);
+    else setAdditionalSupportStatus(elements.rutSupportStatus,file);
+  };
+  $('[data-action="download-excel"]').onclick=exportExcel;
+  $('[data-action="download-supports"]').onclick=exportInvoicesPdf;
+  $('[data-action="finalize-expense"]').onclick=finalizeExpense;
+  elements.search.oninput=renderExpenseList;
+  elements.expenseList.onclick=(event)=>{
+    const target=event.target.closest('[data-open],[data-edit],[data-delete]');
+    if(!target)return;
+    const id=target.dataset.open||target.dataset.edit||target.dataset.delete;
+    if(target.dataset.open){
+      state.activeId=id;
+      renderDetail();
+      openModal(elements.detailModal);
+    }
+    if(target.dataset.edit)showExpenseModal(id);
+    if(target.dataset.delete)deleteExpense(id);
+  };
+  elements.invoiceTableWrap.onclick=(event)=>{
+    const receiptId=event.target.closest('[data-add-receipt]')?.dataset.addReceipt;
+    if(receiptId){state.receiptInvoiceId=receiptId;elements.cashReceipt.click();return;}
+    const rutId=event.target.closest('[data-add-rut]')?.dataset.addRut;
+    if(rutId){state.rutInvoiceId=rutId;elements.rutDocument.click();return;}
+    const viewId=event.target.closest('[data-view-invoice]')?.dataset.viewInvoice;
+    if(viewId){openInvoiceViewer(viewId);return;}
+    const id=event.target.closest('[data-remove-invoice]')?.dataset.removeInvoice;
+    if(id)removeInvoice(id);
+  };
+}
 bindActions(); loadExpenses().catch((error)=>status(error.message));
