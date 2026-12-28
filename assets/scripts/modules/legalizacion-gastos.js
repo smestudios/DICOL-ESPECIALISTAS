@@ -685,7 +685,7 @@ async function addRut(invoiceId,file) {
     const saved=await api('attachRut',{ID_Legalizacion:expense.id,ID_Gasto:invoiceId,RUT_proveedor:uploaded.path || uploaded.url});
     const index=expense.invoices.findIndex((item)=>item.id===invoiceId);
     if(index>=0) expense.invoices[index]=normalizeInvoice({...expense.invoices[index],...saved,rutUrl:uploaded.url,rutPath:uploaded.path});
-    state.rutInvoiceId=null; elements.rutDocument.value=''; renderDetail();
+    state.rutInvoiceId=null; state.pendingRut=null; elements.rutDocument.value=''; renderDetail();
     status('RUT adjuntado correctamente.');
   } catch(error) { status(error.message,true); }
 }
