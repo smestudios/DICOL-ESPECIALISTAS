@@ -79,7 +79,7 @@ def upsert_user(args):
         profile["createdAt"] = firestore.SERVER_TIMESTAMP
     db.collection("users").document(user.uid).set(profile, merge=True)
 
-    print(f"Perfil {args.role} guardado para {email}.")
+    print(f"Perfil base {args.role} guardado para {email}.")
     print(f"UID: {user.uid}")
     print("La persona debe cerrar sesión y entrar de nuevo para recibir el rol actualizado.")
 
@@ -103,7 +103,7 @@ def build_parser():
     add_common_arguments(upsert)
     upsert.add_argument("--email", required=True)
     upsert.add_argument("--name", required=True)
-    upsert.add_argument("--role", required=True, choices=("admin", "specialist"))
+    upsert.add_argument("--role", required=True, choices=("admin", "specialist", "staff"), help="staff es para Gerencia, Administrativo y otras áreas con perfil de acceso personalizado.")
     upsert.add_argument("--country", default="Colombia", help="País mostrado en el perfil (por defecto: Colombia).")
     upsert.add_argument("--specialist-id", help="ID del especialista en Google Sheets; obligatorio para role specialist.")
     upsert.add_argument("--password", help="Obligatoria al crear una cuenta; opcional al actualizarla.")
