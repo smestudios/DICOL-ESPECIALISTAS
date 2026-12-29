@@ -18,6 +18,10 @@ function renderSidebar(session) {
     String(profile.role || profile.rol || "").toLowerCase()
   );
   const current = window.location.pathname.split("/").pop() || "index.html";
+  document.querySelectorAll("[data-module]").forEach((element) => {
+    const moduleName = element.getAttribute("data-module");
+    if (permissions[moduleName] !== true) element.hidden = true;
+  });
   const items = [
     { key: "home", label: "Inicio", href: "index.html", icon: "⌂" },
     { key: "legalizations", label: "Legalización de gastos", href: "legalizacion-gastos.html", icon: "▤" },
