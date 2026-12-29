@@ -116,15 +116,19 @@ En Apps Script:
 
 La URL actual está configurada en `legalizacionesAppsScriptUrl` dentro de `assets/scripts/config/dicol-config.js`. Si conservas la misma implementación, entra a **Implementar → Gestionar implementaciones → Editar → Nueva versión**; así mantienes la URL. Si creas una implementación diferente, actualiza únicamente `legalizacionesAppsScriptUrl`. **No cambies `appsScriptUrl`**, porque es la conexión original para consultar aliados DICOL.
 
-## 6. Firebase y permisos por especialista
+## 6. Firebase y permisos por perfil
 
-El backend consulta el documento `users/{uid}` en Firestore, usando el mismo proyecto Firebase del login. El perfil debe tener:
+El backend valida en cada solicitud el token Firebase y el documento users/{uid} de Firestore. El perfil debe tener active: true. Se reconocen tres roles base:
 
-- `active: true`.
-- `role`: `ADMIN` o `ESPECIALISTA` (también se aceptan `admin`, `administrador` y `specialist`).
-- Para especialista: un identificador en `specialistId` (también se reconocen variantes `specialist_id`, `especialistaId`, `especialista_id`, `Especialista_ID` o `idEspecialista`).
+- admin: acceso total protegido.
+- specialist: requiere un identificador en specialistId (también se reconocen specialist_id, especialistaId, especialista_id, Especialista_ID o idEspecialista) y conserva las restricciones por responsable.
+- staff: para Gerencia, Administrativo y otras áreas sin ID de especialista. Necesita un accessProfileId activo con permisos en accessProfiles/{profileId}.
 
-El administrador puede consultar y administrar todas las salidas. Al crear o editar una salida, ADMIN selecciona el especialista responsable desde el directorio oficial de DICOL (la misma fuente maestra que ya entrega los aliados). El frontend carga ese directorio y el backend vuelve a consultar la fuente maestra para comprobar que el especialista exista y esté activo antes de guardar. El ID nunca se acepta sin esa validación. El especialista normal no ve el selector y queda asignado automáticamente a su propio `specialistId`.
+El backend carga la matriz permissions.legalizations desde Firestore. El menú y la página solo facilitan la experiencia: Apps Script vuelve a comprobar los permisos de cada operación y el alcance sobre la salida antes de acceder a Lark.
+
+El permiso viewAll permite consultar salidas de todos los responsables; no habilita escrituras sobre salidas ajenas. manageAll habilita la gestión y asignación a otro especialista, pero no sustituye permisos como edit, delete, approve o reject.
+
+Al crear una salida, una cuenta especialista se asigna a sí misma. ADMIN o un perfil con manageAll selecciona el especialista desde el directorio maestro DICOL; Apps Script vuelve a validar que esté activo antes de guardar. El usuario que tenga permiso de aprobación/denegación pero no de edición general puede cambiar únicamente el estado desde la acción Revisar.
 
 ## 7. Qué hace este backend
 
