@@ -191,10 +191,11 @@ async function verifySavedExpense(id) {
 
 function profileName() { return state.session?.profile?.displayName || state.session?.user?.displayName || state.session?.user?.email || ''; }
 function showExpenseModal(id = null) {
-  if(id&&!canLegal('edit'))return status('Tu perfil no tiene permiso para editar salidas.',true);
+  const item=state.expenses.find(expense=>expense.id===id);
+  const reviewOnly=Boolean(item)&&!canLegal('edit');
+  if(id&&!canLegal('edit')&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil no tiene permiso para editar o revisar salidas.',true);
   if(!id&&!canLegal('create'))return status('Tu perfil no tiene permiso para crear salidas.',true);
-  state.editingId = id;
-  const item = state.expenses.find((expense) => expense.id === id);
+  state.editingId=id;
   const admin = isAdminSession();
   elements.expenseModalTitle.textContent = item ? 'Editar salida' : 'Nueva salida';
   ['Name','Owner','Identification','Role','CostCenter','Route','Date','Destination','Status','Notes'].forEach((name) => {
@@ -216,15 +217,32 @@ function showExpenseModal(id = null) {
     elements.expenseOwner.value = item?.owner || profileName();
     elements.expenseOwnerHelp.textContent = 'Se asigna automáticamente desde el perfil con el que iniciaste sesión.';
   }
-  elements.expensePartner.value = item?.partnerId || '';
-  if (item?.partnerId && ![...elements.expensePartner.options].some((option) => option.value === item.partnerId)) {
-    elements.expensePartner.add(new Option(item.partnerName || 'Aliado histórico',item.partnerId));
-  }
-  elements.expenseLegalizationType.value = item?.legalizationType || 'FONDO DE GASTOS';
-  elements.expenseAdvance.value = item?.advance || '';
+  elements.expensePartner.value=item?.partnerId||'';
+  if(item?.partnerId&&![...elements.expensePartner.options].some(option=>option.value===item.partnerId))elements.expensePartner.add(new Option(item.partnerName||'Aliado histórico',item.partnerId));
+  elements.expenseLegalizationType.value=item?.legalizationType||'FONDO DE GASTOS';
+  elements.expenseAdvance.value=item?.advance||'';
+  // Cuando el usuario sólo puede revisar, el formulario queda en modo lectura
+  // y únicamente conserva habilitado el selector de estado.
+  elements.expenseForm.querySelectorAll('input,textarea,select').forEach(control=>{
+    if(control.id==='expenseStatus'){control.disabled=false;return;}
+    if(reviewOnly)control.disabled=true;
+    else if(control.id!=='expenseSpecialist')control.disabled=false;
+  });
+  const saveButton=$('[data-action="save-expense"]');
+  if(saveButton)saveButton.textContent=reviewOnly?'Guardar decisión':'Guardar salida';
   openModal(elements.expenseModal);
 }
 async function saveExpense() {
+  const reviewOnly=Boolean(state.editingId)&&!canLegal('edit');
+  if(reviewOnly){
+    const data={ID_Legalizacion:state.editingId,Estado:elements.expenseStatus.value};
+    try{
+      const saved=await api('saveExpense',data);
+      const result=await verifySavedExpense(saved?.ID_Legalizacion||state.editingId);
+      closeModal(elements.expenseModal);render();status('Estado actualizado a '+(result.status||data.Estado)+'.');
+    }catch(error){status(error.message,true);}
+    return;
+  }
   const motivo = elements.expenseName.value.trim();
   if (!motivo) return elements.expenseName.focus();
   const partnerId = elements.expensePartner.value;
@@ -268,11 +286,12 @@ function renderExpenseList() {
   const list=state.expenses.filter(item=>(item.number+' '+item.name+' '+item.partnerName+' '+item.owner+' '+item.destination).toLowerCase().includes(query));
   elements.expenseList.innerHTML=list.length?list.map(item=>{
     const edit=canLegal('edit')?'<button class="cufe-button cufe-button--secondary" data-edit="'+escapeHtml(item.id)+'">Editar</button>':'';
+    const review=(canLegal('approve')||canLegal('reject'))?'<button class="cufe-button cufe-button--secondary" data-review="'+escapeHtml(item.id)+'">Revisar</button>':'';
     const remove=canLegal('delete')?'<button class="cufe-button cufe-button--danger" data-delete="'+escapeHtml(item.id)+'">Eliminar</button>':'';
     return '<article class="cufe-card"><div class="cufe-card__top"><h2>'+escapeHtml(item.name||'Salida sin motivo')+'</h2><span class="cufe-badge">'+escapeHtml(item.status)+'</span></div>'+
       '<p class="cufe-meta">'+(item.number?'No. '+escapeHtml(item.number)+'<br>':'')+'📅 '+escapeHtml(formatDate(item.date))+'<br>👤 '+escapeHtml(item.owner||'-')+'<br>🤝 '+escapeHtml(item.partnerName||'-')+'<br>📍 '+escapeHtml(item.destination||'-')+'</p>'+
       '<strong class="cufe-money">'+currency(totalExpense(item))+'</strong><p class="cufe-meta">🧾 '+(item.invoices||[]).length+' gasto(s)</p>'+
-      '<div class="cufe-card__actions"><button class="cufe-button cufe-button--primary" data-open="'+escapeHtml(item.id)+'">Abrir salida</button>'+edit+remove+'</div></article>';
+      '<div class="cufe-card__actions"><button class="cufe-button cufe-button--primary" data-open="'+escapeHtml(item.id)+'">Abrir salida</button>'+edit+review+remove+'</div></article>';
   }).join(''):'<div class="cufe-empty"><h2>No hay salidas creadas</h2><p>No hay registros para mostrar con los filtros actuales.</p></div>';
 }
 function normalizeRuesNit(value) {
@@ -1191,15 +1210,12 @@ function bindActions() {
   $('[data-action="finalize-expense"]').onclick=finalizeExpense;
   elements.search.oninput=renderExpenseList;
   elements.expenseList.onclick=(event)=>{
-    const target=event.target.closest('[data-open],[data-edit],[data-delete]');
+    const target=event.target.closest('[data-open],[data-edit],[data-review],[data-delete]');
     if(!target)return;
-    const id=target.dataset.open||target.dataset.edit||target.dataset.delete;
-    if(target.dataset.open){
-      state.activeId=id;
-      renderDetail();
-      openModal(elements.detailModal);
-    }
+    const id=target.dataset.open||target.dataset.edit||target.dataset.review||target.dataset.delete;
+    if(target.dataset.open){state.activeId=id;renderDetail();openModal(elements.detailModal);}
     if(target.dataset.edit)showExpenseModal(id);
+    if(target.dataset.review)showExpenseModal(id);
     if(target.dataset.delete)deleteExpense(id);
   };
   elements.invoiceTableWrap.onclick=(event)=>{
