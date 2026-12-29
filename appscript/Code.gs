@@ -114,7 +114,8 @@ function dispatch_(request) {
   let result;
   switch(request.action){
     case "getData":
-      if(!hasPermission_(session,"rebates","view")&&!hasPermission_(session,"legalizations","view")){
+      if(!hasPermission_(session,"rebates","view")&&!hasPermission_(session,"legalizations","view")&&
+         !hasPermission_(session,"dataUpdate","view")&&!hasPermission_(session,"dataUpdate","import")){
         throw new Error("Tu perfil no tiene permiso para consultar el directorio DICOL.");
       }
       return getData_(session);
@@ -278,27 +279,31 @@ function getData_(session) {
   const allPartners=rows_(SHEET_NAMES.partners).filter(row=>row.activo!=="false");
   const canViewAll=session.role==="admin"||
     hasPermission_(session,"rebates","viewAll")||hasPermission_(session,"rebates","manageAll")||
-    hasPermission_(session,"legalizations","viewAll")||hasPermission_(session,"legalizations","manageAll");
+    hasPermission_(session,"legalizations","viewAll")||hasPermission_(session,"legalizations","manageAll")||
+    hasPermission_(session,"dataUpdate","view")||hasPermission_(session,"dataUpdate","import");
   const specialists=canViewAll?allSpecialists:allSpecialists.filter(row=>row.id===session.specialistId);
   const partners=canViewAll?allPartners:allPartners.filter(row=>row.especialista_id===session.specialistId);
   const partnerIds = partners.reduce((all, partner) => ((all[partner.id] = true), all), {});
-  const evaluations = rows_(SHEET_NAMES.evaluations);
-  const parameters = rows_(SHEET_NAMES.parameters).filter((row) => row.activo !== "false" && partnerIds[row.aliado_id]);
-  const policy = policy_();
-  const rebateCredits = rows_(SHEET_NAMES.rebateCredits).filter((row) => partnerIds[row.aliado_id]);
-  const modelPurchases = rows_(SHEET_NAMES.modelPurchases).filter((row) => partnerIds[row.aliado_id] && number_(row.cantidad) > 0);
-  const evaluationsByPartner = evaluations.reduce((all, item) => {
-    if (!all[item.aliado_id]) all[item.aliado_id] = {};
-    all[item.aliado_id][item.periodo] = item;
+  const canViewRebates=session.role==="admin"||hasPermission_(session,"rebates","view");
+  const evaluations=canViewRebates?rows_(SHEET_NAMES.evaluations):[];
+  const parameters=canViewRebates?rows_(SHEET_NAMES.parameters).filter(row=>row.activo!=="false"&&partnerIds[row.aliado_id]):[];
+  const policy=canViewRebates?policy_():{tiers:[]};
+  const rebateCredits=canViewRebates?rows_(SHEET_NAMES.rebateCredits).filter(row=>partnerIds[row.aliado_id]):[];
+  const modelPurchases=canViewRebates?rows_(SHEET_NAMES.modelPurchases).filter(row=>partnerIds[row.aliado_id]&&number_(row.cantidad)>0):[];
+  const evaluationsByPartner=evaluations.reduce((all,item)=>{
+    if(!all[item.aliado_id])all[item.aliado_id]={};
+    all[item.aliado_id][item.periodo]=item;
     return all;
-  }, {});
+  },{});
   return {
     // El cliente necesita saber qué perfil autenticado está viendo la cartera
     // para preasignar aliados. No se usa como fuente de autorización: cada
     // escritura vuelve a validar la sesión y savePartnerAuthorized_ impone el ID.
     viewer: { role: session.role, specialistId: session.specialistId, permissions: session.permissions, accessProfileId: session.accessProfileId, accessProfileName: session.accessProfileName },
     specialists,
-    partners: partners.map((partner) => ({ ...partner, quarters: evaluationsByPartner[partner.id] || {} })),
+    partners: partners.map((partner) => canViewRebates
+      ? ({...partner,quarters:evaluationsByPartner[partner.id]||{}})
+      : ({id:partner.id,nombre:partner.nombre,especialista_id:partner.especialista_id,zona:partner.zona,notas:partner.notas,activo:partner.activo})),
     policy,
     parameters,
     modelPurchases,
