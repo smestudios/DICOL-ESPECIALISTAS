@@ -165,13 +165,21 @@ async function loadData() {
   render();
 }
 function canRebate(action){return userRole==="admin"||state.viewer?.permissions?.rebates?.[action]===true;}
+function canManagePartner(partner=currentPartner()){
+  if(!partner)return false;
+  return canRebate("manageAll")||(Boolean(state.viewer?.specialistId)&&partner.specialistId===state.viewer.specialistId);
+}
+function canCreatePartner(){return canRebate("managePartners")&&(canRebate("manageAll")||Boolean(state.viewer?.specialistId));}
 function applyRoleUi() {
+  const currentOwn=canManagePartner(currentPartner());
   const rules=[
-    ["#newPartnerButton","managePartners"],["#editPartnerButton","managePartners"],["#deletePartnerButton","managePartners"],
-    ["#parametersButton","manageGoals"],["#specialistButton","manageSpecialists"],["#reassignPartnerButton","manageAll"],
-    ["#applyRebateButton","applyCredits"],["#editEvaluationButton","manageEvaluations"]
+    ["#newPartnerButton",canCreatePartner()],["#editPartnerButton",currentOwn&&canRebate("managePartners")],
+    ["#deletePartnerButton",currentOwn&&canRebate("managePartners")],
+    ["#parametersButton",currentOwn&&canRebate("manageGoals")],["#specialistButton",canRebate("manageSpecialists")],
+    ["#reassignPartnerButton",canRebate("manageAll")&&canRebate("managePartners")],
+    ["#applyRebateButton",currentOwn&&canRebate("applyCredits")],["#editEvaluationButton",currentOwn&&canRebate("manageEvaluations")]
   ];
-  rules.forEach(([selector,action])=>{const el=$(selector);if(el)el.hidden=!canRebate(action);});
+  rules.forEach(([selector,allowed])=>{const el=$(selector);if(el)el.hidden=!allowed;});
   const partnerSelect=$("#partnerSpecialist");if(partnerSelect)partnerSelect.disabled=!canRebate("manageAll");
   document.querySelectorAll('[data-view="specialists"]').forEach(el=>{el.hidden=!(canRebate("viewAll")||canRebate("manageSpecialists"));});
 }
@@ -622,6 +630,9 @@ function openPartnerDialog(partner) {
   }
   if(!canAssign&&!ownSpecialist){
     alert("Esta cuenta no tiene un especialista vinculado. Para crear aliados debe tener un especialista asignado o el permiso de gestionar toda la cartera.");return;
+  }
+  if(partner&&!canManagePartner(partner)){
+    alert("No tienes permiso para modificar aliados de otra cartera.");return;
   }
   $("#partnerDialogTitle").textContent = partner
     ? "Editar aliado"
