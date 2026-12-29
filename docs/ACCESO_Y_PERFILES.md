@@ -4,12 +4,13 @@
 
 Firebase Authentication identifica a la persona. El perfil canónico se guarda en Firestore como `users/{uid}` y contiene `displayName`, `email`, `role`, `specialistId` y `active`.
 
-El rol se duplica como un **custom claim** de Firebase Authentication. Para un especialista, el claim `specialistId` debe coincidir exactamente con la columna `id` de la pestaña **Especialistas** en Google Sheets. Apps Script valida ese vínculo activo en cada solicitud y con él decide qué puede consultar o editar; nunca confía en un especialista enviado por el navegador.
+El rol base también se duplica como custom claim de Firebase Authentication. Firestore conserva el perfil canónico y, cuando existe, el documento accessProfiles con los permisos de las ventanas y operaciones. Para un especialista, specialistId debe coincidir exactamente con la columna id de la pestaña **Especialistas** en Google Sheets. Apps Script valida el token Firebase y lee los permisos desde Firestore en cada solicitud; nunca confía en permisos enviados por el navegador.
 
-| Rol | Firestore | Rebates / Google Sheets |
+| Rol base | Firestore | Alcance |
 | --- | --- | --- |
-| `admin` | Puede leer todos los perfiles. | Administra especialistas, aliados, metas y evaluaciones. |
-| `specialist` | Puede leer sólo su perfil. | Consulta y gestiona únicamente su cartera: puede crear, modificar y eliminar sus aliados, metas, evaluaciones y créditos de rebate; no puede reasignar aliados ni administrar usuarios. |
+| admin | Puede leer y administrar todos los perfiles. | Acceso total protegido. |
+| specialist | Conserva specialistId y puede leer sólo su perfil. | Perfil legado de especialista; el backend limita los datos a su cartera, salvo permisos personalizados explícitos. |
+| staff | No necesita specialistId. | Cuenta base para Gerencia, Administrativo, Finanzas y otras áreas; necesita un accessProfileId activo para entrar a módulos. |
 
 > La `apiKey` web de Firebase sirve para identificar el proyecto en el navegador; no otorga privilegios de administrador. Nunca use esa key para crear roles desde el cliente. La cuenta de servicio utilizada por la herramienta local no debe subirse al repositorio.
 
