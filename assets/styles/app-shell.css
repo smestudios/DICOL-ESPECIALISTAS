@@ -1,0 +1,45 @@
+:root { --dicol-sidebar-width: 258px; }
+body.dicol-has-sidebar { min-height: 100vh; padding-left: var(--dicol-sidebar-width); }
+.dicol-sidebar {
+  position: fixed; inset: 0 auto 0 0; z-index: 1200; display: flex; width: var(--dicol-sidebar-width);
+  flex-direction: column; padding: 24px 16px 16px; border-right: 1px solid rgba(255,255,255,.09);
+  background: #050805; color: #fff;
+}
+.dicol-sidebar__brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 26px; border-bottom: 1px solid rgba(255,255,255,.09); }
+.dicol-sidebar__brand img { width: 48px; height: 48px; object-fit: contain; }
+.dicol-sidebar__brand strong { display: block; font-size: 22px; letter-spacing: -.7px; }
+.dicol-sidebar__brand small { display: block; margin-top: 3px; color: #8f9a91; font-size: 9px; letter-spacing: 1.5px; }
+.dicol-sidebar__section-label { margin: 27px 10px 11px; color: #829087; font-size: 9px; font-weight: 800; letter-spacing: 1.6px; }
+.dicol-sidebar__nav { display: grid; gap: 6px; }
+.dicol-sidebar__link { display: flex; min-height: 46px; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid transparent; border-radius: 9px; color: #c8d1ca; font-size: 13px; text-decoration: none; transition: background .16s ease, color .16s ease, border-color .16s ease; }
+.dicol-sidebar__link:hover, .dicol-sidebar__link:focus-visible { border-color: rgba(40,230,109,.25); outline: none; background: #101a13; color: #fff; }
+.dicol-sidebar__link.is-active { border-color: rgba(40,230,109,.2); background: rgba(40,230,109,.12); color: #5cf18f; font-weight: 700; }
+.dicol-sidebar__icon { display: grid; width: 23px; height: 23px; place-items: center; color: #5cf18f; font-size: 19px; }
+.dicol-sidebar__resources { display: grid; gap: 12px; margin: auto 10px 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.09); }
+.dicol-sidebar__resources > span { color: #829087; font-size: 9px; font-weight: 800; letter-spacing: 1.5px; }
+.dicol-sidebar__resources a { color: #aeb9b1; font-size: 11px; text-decoration: none; }
+.dicol-sidebar__resources a:hover { color: #5cf18f; }
+.dicol-sidebar__user { display: flex; align-items: center; gap: 10px; padding: 13px 8px 2px; border-top: 1px solid rgba(255,255,255,.09); }
+.dicol-sidebar__avatar { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 50%; background: #173c25; color: #67f294; font-size: 13px; font-weight: 800; }
+.dicol-sidebar__user strong, .dicol-sidebar__user small { display: block; max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dicol-sidebar__user strong { font-size: 11px; }
+.dicol-sidebar__user small { margin-top: 4px; color: #91a097; font-size: 10px; }
+.dicol-has-sidebar .navbar { left: var(--dicol-sidebar-width); width: calc(100% - var(--dicol-sidebar-width)); padding-right: 28px; padding-left: 28px; }
+.dicol-has-sidebar .navbar > .logo, .dicol-has-sidebar .navbar > nav, .dicol-has-sidebar .navbar > .nav-links { display: none; }
+.dicol-has-sidebar .navbar { justify-content: flex-end; }
+.dicol-has-sidebar .navbar .nav-links { display: none; }
+.dicol-sidebar-toggle, .dicol-sidebar-overlay { display: none; }
+@media (max-width: 900px) {
+  body.dicol-has-sidebar { padding-left: 0; }
+  .dicol-sidebar { transform: translateX(-105%); transition: transform .22s ease; box-shadow: 16px 0 36px rgba(0,0,0,.35); }
+  body.dicol-sidebar-open .dicol-sidebar { transform: translateX(0); }
+  .dicol-has-sidebar .navbar { left: 0; width: 100%; padding-left: 68px; }
+  .dicol-sidebar-toggle { position: fixed; top: 17px; left: 16px; z-index: 1300; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid rgba(40,230,109,.45); border-radius: 9px; background: #0b160e; color: #63ed91; font-size: 19px; cursor: pointer; }
+  .dicol-sidebar-overlay { position: fixed; inset: 0; z-index: 1100; border: 0; background: rgba(0,0,0,.52); }
+  body.dicol-sidebar-open .dicol-sidebar-overlay { display: block; }
+}
+@media (max-width: 520px) {
+  .dicol-sidebar { width: min(86vw, 290px); }
+  .dicol-has-sidebar .navbar { padding-right: 14px; }
+  .dicol-has-sidebar .navbar .nav-button { padding: 9px 12px; font-size: 11px; }
+}
