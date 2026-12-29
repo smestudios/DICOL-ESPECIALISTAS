@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DICOL | Rebates</title>
     <link rel="stylesheet" href="assets/styles/site.css" />
+    <link rel="stylesheet" href="assets/styles/app-shell.css" />
     <link rel="stylesheet" href="assets/styles/rebates.css" />
     <script type="module" src="assets/scripts/auth/auth-guard.js"></script>
   </head>
@@ -314,6 +315,7 @@
     </dialog>
     <script>document.addEventListener("keydown", (event) => { if (event.ctrlKey && event.key.toLowerCase() === "r" && document.documentElement.dataset.userRole === "admin") { event.preventDefault(); window.location.href = "actualizacion.html"; } });</script>
     <script type="module" src="assets/scripts/auth/logout.js"></script>
+    <script type="module" src="assets/scripts/auth/app-shell.js"></script>
     <script type="module" src="assets/scripts/modules/rebates.js"></script>
   </body>
 </html>
