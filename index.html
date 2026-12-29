@@ -7,6 +7,7 @@
     <meta name="description" content="Portal interno de DICOL para acceder a sus herramientas administrativas." />
     <title>DICOL | Portal administrativo</title>
     <link rel="stylesheet" href="assets/styles/site.css" />
+    <link rel="stylesheet" href="assets/styles/app-shell.css" />
     <script type="module" src="assets/scripts/auth/auth-guard.js"></script>
   </head>
   <body>
@@ -40,7 +41,7 @@
           <h2 id="tools-title">Herramientas disponibles</h2>
         </div>
         <div class="tool-grid">
-          <article class="tool-card">
+          <article class="tool-card" data-module="legalizations">
             <span class="tool-card__number" aria-hidden="true">01</span>
             <h3>Legalización de gastos</h3>
             <a class="tool-card__link" href="legalizacion-gastos.html">Abrir módulo <span aria-hidden="true">→</span></a>
@@ -50,7 +51,7 @@
             <h3>Solicitud de viáticos</h3>
             <a class="tool-card__link" href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Descargar formato <span aria-hidden="true">↓</span></a>
           </article>
-          <article class="tool-card tool-card--accent">
+          <article class="tool-card tool-card--accent" data-module="rebates">
             <span class="tool-card__number" aria-hidden="true">03</span>
             <h3>Gestión de rebates</h3>
             <a class="tool-card__link" href="rebates.html">Abrir módulo <span aria-hidden="true">→</span></a>
@@ -67,11 +68,12 @@
         </div>
         <div>
           <h2>Accesos</h2>
-          <p><a href="legalizacion-gastos.html">Legalización de gastos</a><br /><a href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Solicitud de viáticos</a><br /><a href="rebates.html">Gestión de rebates</a></p>
+          <p><a data-module="legalizations" href="legalizacion-gastos.html">Legalización de gastos</a><br /><a href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Solicitud de viáticos</a><br /><a data-module="rebates" href="rebates.html">Gestión de rebates</a></p>
         </div>
       </div>
       <div class="copyright">© 2026 DICOL. Todos los derechos reservados.</div>
     </footer>
     <script type="module" src="assets/scripts/auth/logout.js"></script>
+    <script type="module" src="assets/scripts/auth/app-shell.js"></script>
   </body>
 </html>
