@@ -188,7 +188,7 @@ function firebaseSession_(idToken) {
     if(accessProfile.active!==true)throw appError_("FORBIDDEN","El perfil de permisos está inactivo.");
   }
   const permissions=rebatePermissions_(role,accessProfile.permissions,accessProfile.windows||{});
-  const specialistId=String(userDoc.specialistId||userDoc.specialist_id||claims.specialistId||"");
+  const specialistId=String(userDoc.specialistId||userDoc.specialist_id||userDoc.especialistaId||userDoc.especialista_id||userDoc.Especialista_ID||userDoc.idEspecialista||claims.specialistId||"");
   return {uid:user.localId,email:user.email||"",role,specialistId,permissions,accessProfileId:accessId,accessProfileName:accessProfile.name||userDoc.accessProfileName||""};
 }
 function decodeFirestoreMap_(fields){
