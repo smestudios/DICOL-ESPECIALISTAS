@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function activeUser() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.active == true;
+    }
+
+    function isAdmin() {
+      return activeUser()
+        && get(userPath(request.auth.uid)).data.role in [
+          'admin', 'ADMIN', 'administrador', 'administrador general'
+        ];
+    }
+
+    match /users/{uid} {
+      allow get: if activeUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (
+          activeUser()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'country', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    match /accessProfiles/{profileId} {
+      allow read: if activeUser();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasAll(['name', 'windows', 'active'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.windows is map;
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasAll(['name', 'windows', 'active'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.windows is map;
+      allow delete: if isAdmin();
+    }
+
+    // Ninguna otra colección queda abierta por estas reglas.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
