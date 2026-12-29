@@ -107,9 +107,13 @@ function updateAssignment() {
  profileSelect.disabled=locked; $("#assignProfileButton").disabled=locked;
  if(!u){$("#assignmentHelp").textContent="Selecciona una cuenta para consultar o cambiar su perfil.";return;}
  if(isAdmin(u)){ $("#assignmentHelp").textContent="ADMIN conserva todos los permisos y no se puede limitar.";return; }
- const id=u.accessProfileId||"legacy-specialist", valid=["legacy-specialist",...profiles.filter(p=>p.active!==false).map(p=>p.id)];
- profileSelect.value=valid.includes(id)?id:"legacy-specialist";
- $("#assignmentHelp").textContent="Perfil actual: "+profileSelect.selectedOptions[0].textContent+". Cierra e inicia sesión para aplicar el cambio.";
+ const isSpecialist=["specialist","especialista","especialista de zona"].includes(roleOf(u));
+ profileSelect.innerHTML=(isSpecialist?'<option value="legacy-specialist">Especialista (predeterminado)</option>':"")+
+   profiles.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");
+ const id=u.accessProfileId||(isSpecialist?"legacy-specialist":"");
+ const valid=isSpecialist?["legacy-specialist",...profiles.filter(p=>p.active!==false).map(p=>p.id)]:profiles.filter(p=>p.active!==false).map(p=>p.id);
+ profileSelect.value=valid.includes(id)?id:"";
+ $("#assignmentHelp").textContent="Perfil actual: "+(profileSelect.selectedOptions[0]?.textContent||"Sin perfil asignado")+". Cierra e inicia sesión para aplicar el cambio.";
 }
 function reset() {
  form.reset(); editing=""; writePermissions(EMPTY);
