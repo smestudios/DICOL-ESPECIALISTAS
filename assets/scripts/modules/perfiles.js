@@ -68,6 +68,13 @@ function allProfiles() {
   return [...BUILT_INS, ...profiles.filter((item) => item.active !== false)];
 }
 
+function assignableProfiles() {
+  return [
+    BUILT_INS.find((item) => item.id === "legacy-specialist"),
+    ...profiles.filter((item) => item.active !== false)
+  ].filter(Boolean);
+}
+
 function renderProfileList() {
   const assigned = new Map();
   users.forEach((user) => {
@@ -119,7 +126,7 @@ function renderAssignmentOptions() {
       }).join("");
   if (selectedUser && users.some((user) => user.uid === selectedUser)) userSelect.value = selectedUser;
 
-  const options = allProfiles().map((profile) =>
+  const options = assignableProfiles().map((profile) =>
     '<option value="' + escapeHtml(profile.id) + '">' + escapeHtml(profile.name) + '</option>'
   ).join("");
   accessSelect.innerHTML = options;
@@ -142,8 +149,8 @@ function updateAssignmentState() {
   }
 
   const assignedId = user.accessProfileId || "legacy-specialist";
-  accessSelect.value = allProfiles().some((profile) => profile.id === assignedId) ? assignedId : "legacy-specialist";
-  const assigned = allProfiles().find((profile) => profile.id === accessSelect.value);
+  accessSelect.value = assignableProfiles().some((profile) => profile.id === assignedId) ? assignedId : "legacy-specialist";
+  const assigned = assignableProfiles().find((profile) => profile.id === accessSelect.value);
   $("#assignmentHelp").textContent = "Perfil actual: " + (assigned?.name || "Especialista") + ". El cambio se aplica al cerrar e iniciar sesión nuevamente.";
 }
 
@@ -250,7 +257,7 @@ async function assignProfile(event) {
   const user = users.find((item) => item.uid === userSelect.value);
   if (!user) return setNotice("Selecciona una cuenta de usuario.", true);
   if (isAdmin(user)) return setNotice("El perfil ADMIN está protegido y no se puede modificar aquí.", true);
-  const accessProfile = allProfiles().find((item) => item.id === accessSelect.value);
+  const accessProfile = assignableProfiles().find((item) => item.id === accessSelect.value);
   if (!accessProfile) return setNotice("Selecciona un perfil de acceso válido.", true);
 
   $("#assignProfileButton").disabled = true;
