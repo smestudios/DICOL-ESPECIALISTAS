@@ -55,6 +55,16 @@ function renderSidebar(session) {
   document.body.prepend(aside);
   document.body.classList.add("dicol-has-sidebar");
 
+  const accessNotice = sessionStorage.getItem("dicol_access_notice");
+  if (accessNotice) {
+    const notice = document.createElement("div");
+    notice.className = "dicol-access-notice";
+    notice.setAttribute("role", "status");
+    notice.textContent = accessNotice;
+    document.body.append(notice);
+    sessionStorage.removeItem("dicol_access_notice");
+  }
+
   const toggle = document.createElement("button");
   toggle.className = "dicol-sidebar-toggle";
   toggle.type = "button";
