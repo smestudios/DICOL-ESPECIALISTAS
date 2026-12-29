@@ -108,73 +108,158 @@ function configureFirebaseApiKey(apiKey) {
 }
 function dispatch_(request) {
   Object.keys(REQUEST_ROWS).forEach((name) => delete REQUEST_ROWS[name]);
-  const data = request.data || {};
-  const session = firebaseSession_(request.idToken);
+  const data=request.data||{};
+  const session=firebaseSession_(request.idToken);
   assertSpecialistLink_(session);
   let result;
-  switch (request.action) {
-    case "getData": return getData_(session);
-    case "saveSpecialist": requireAdmin_(session); result = saveSpecialist_(data); break;
-    case "savePartner": result = savePartnerAuthorized_(data, session); break;
-    case "saveParameters": result = saveParametersAuthorized_(data, session); break;
-    case "deletePartner": authorizePartner_(session, request.id); result = archivePartner_(request.id); break;
-    case "applyRebateCredits": authorizePartner_(session, data.aliado_id); result = applyRebateCredits_(data); break;
-    case "deleteSpecialist": requireAdmin_(session); result = archiveSpecialist_(request.id); break;
-    case "saveEvaluation": authorizeEvaluation_(session, data.aliado_id); result = saveEvaluation_(data, session); break;
-    case "importQuarterlyEvaluations": requireAdmin_(session); result = importQuarterlyEvaluations_(data); break;
-    default: throw new Error("Acción no permitida.");
+  switch(request.action){
+    case "getData":
+      requirePermission_(session,"rebates","view");
+      return getData_(session);
+    case "saveSpecialist":
+      requirePermission_(session,"rebates","manageSpecialists");
+      result=saveSpecialist_(data);break;
+    case "savePartner":
+      requirePermission_(session,"rebates","managePartners");
+      result=savePartnerAuthorized_(data,session);break;
+    case "saveParameters":
+      requirePermission_(session,"rebates","manageGoals");
+      result=saveParametersAuthorized_(data,session);break;
+    case "deletePartner":
+      requirePermission_(session,"rebates","managePartners");
+      authorizePartner_(session,request.id);result=archivePartner_(request.id);break;
+    case "applyRebateCredits":
+      requirePermission_(session,"rebates","applyCredits");
+      authorizePartner_(session,data.aliado_id);result=applyRebateCredits_(data);break;
+    case "deleteSpecialist":
+      requirePermission_(session,"rebates","manageSpecialists");
+      result=archiveSpecialist_(request.id);break;
+    case "saveEvaluation":
+      requirePermission_(session,"rebates","manageEvaluations");
+      authorizeEvaluation_(session,data.aliado_id);result=saveEvaluation_(data,session);break;
+    case "importQuarterlyEvaluations":
+      requirePermission_(session,"dataUpdate","import");
+      result=importQuarterlyEvaluations_(data);break;
+    default:throw new Error("Acción no permitida.");
   }
-  audit_(session, request.action, data.aliado_id ? "aliado" : request.id ? "registro" : "registro", data.aliado_id || request.id || result.id || "", "OK");
-  // Devolver la cartera ya actualizada elimina el segundo POST que antes hacía
-  // el navegador después de cada guardado. La sesión ya fue validada arriba.
-  return { result, snapshot: getData_(session) };
+  audit_(session,request.action,data.aliado_id?"aliado":request.id?"registro":"registro",data.aliado_id||request.id||result.id||"","OK");
+  return {result,snapshot:getData_(session)};
 }
 function firebaseSession_(idToken) {
-  if (!idToken) throw appError_("AUTH_REQUIRED", "Sesión de Firebase requerida.");
-  const apiKey = PropertiesService.getScriptProperties().getProperty("FIREBASE_WEB_API_KEY");
-  if (!apiKey) throw appError_("SERVER_CONFIG", "Falta configurar FIREBASE_WEB_API_KEY.");
-  const response = UrlFetchApp.fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
-    method: "post", contentType: "application/json", payload: JSON.stringify({ idToken }), muteHttpExceptions: true,
+  if(!idToken)throw appError_("AUTH_REQUIRED","Sesión de Firebase requerida.");
+  const apiKey=PropertiesService.getScriptProperties().getProperty("FIREBASE_WEB_API_KEY");
+  if(!apiKey)throw appError_("SERVER_CONFIG","Falta configurar FIREBASE_WEB_API_KEY.");
+  const response=UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key="+encodeURIComponent(apiKey),{
+    method:"post",contentType:"application/json",payload:JSON.stringify({idToken}),muteHttpExceptions:true
   });
   let payload;
-  try { payload = JSON.parse(response.getContentText() || "{}"); }
-  catch (_) { throw appError_("AUTH_INVALID", "No fue posible validar la sesión."); }
-  if (response.getResponseCode() !== 200) {
-    const firebaseMessage = payload.error && payload.error.message || "";
-    if (firebaseMessage.indexOf("INVALID_ID_TOKEN") >= 0 || firebaseMessage.indexOf("TOKEN_EXPIRED") >= 0) throw appError_("AUTH_EXPIRED", "La sesión de Firebase expiró.");
-    throw appError_("AUTH_INVALID", "La sesión de Firebase no es válida.");
+  try{payload=JSON.parse(response.getContentText()||"{}");}catch(_){throw appError_("AUTH_INVALID","No fue posible validar la sesión.");}
+  if(response.getResponseCode()!==200){
+    const msg=payload.error&&payload.error.message||"";
+    if(msg.indexOf("INVALID_ID_TOKEN")>=0||msg.indexOf("TOKEN_EXPIRED")>=0)throw appError_("AUTH_EXPIRED","La sesión de Firebase expiró.");
+    throw appError_("AUTH_INVALID","La sesión de Firebase no es válida.");
   }
-  const user = payload.users && payload.users[0];
-  if (!user || user.disabled) throw appError_("AUTH_INVALID", "La cuenta no está disponible.");
-  let claims = {};
-  try { claims = user.customAttributes ? JSON.parse(user.customAttributes) : {}; }
-  catch (_) { throw appError_("AUTH_INVALID", "Los permisos de la cuenta no son válidos."); }
-  if (!["admin", "specialist"].includes(claims.role)) throw appError_("FORBIDDEN", "Tu cuenta no tiene un rol autorizado.");
-  return { uid: user.localId, email: user.email || "", role: claims.role, specialistId: claims.specialistId || "" };
+  const user=payload.users&&payload.users[0];
+  if(!user||user.disabled)throw appError_("AUTH_INVALID","La cuenta no está disponible.");
+  let claims={};try{claims=user.customAttributes?JSON.parse(user.customAttributes):{};}catch(_){throw appError_("AUTH_INVALID","Los permisos de la cuenta no son válidos.");}
+  const projectId=PropertiesService.getScriptProperties().getProperty("FIREBASE_PROJECT_ID")||"dicol-especialistas";
+  const userUrl="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(user.localId);
+  const userResponse=UrlFetchApp.fetch(userUrl,{method:"get",headers:{Authorization:"Bearer "+idToken},muteHttpExceptions:true});
+  if(userResponse.getResponseCode()!==200)throw appError_("AUTH_INVALID","No fue posible leer el perfil activo de Firestore.");
+  const userDoc=decodeFirestoreMap_(JSON.parse(userResponse.getContentText()).fields||{});
+  if(userDoc.active!==true)throw appError_("FORBIDDEN","El perfil DICOL está inactivo.");
+  const rawRole=String(userDoc.role||userDoc.rol||claims.role||"").toLowerCase();
+  let role="";
+  if(["admin","administrador","administrador general"].includes(rawRole))role="admin";
+  else if(["specialist","especialista","especialista de zona"].includes(rawRole))role="specialist";
+  else if(String(userDoc.accessProfileId||"").trim())role="staff";
+  if(!role)throw appError_("FORBIDDEN","Tu cuenta no tiene un rol o perfil de acceso autorizado.");
+  const accessId=String(userDoc.accessProfileId||"").trim();
+  let accessProfile={};
+  if(accessId){
+    const accessUrl="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/databases/(default)/documents/accessProfiles/"+encodeURIComponent(accessId);
+    const accessResponse=UrlFetchApp.fetch(accessUrl,{method:"get",headers:{Authorization:"Bearer "+idToken},muteHttpExceptions:true});
+    if(accessResponse.getResponseCode()!==200)throw appError_("FORBIDDEN","No fue posible leer el perfil de permisos en Firestore.");
+    accessProfile=decodeFirestoreMap_(JSON.parse(accessResponse.getContentText()).fields||{});
+    if(accessProfile.active!==true)throw appError_("FORBIDDEN","El perfil de permisos está inactivo.");
+  }
+  const permissions=rebatePermissions_(role,accessProfile.permissions,accessProfile.windows||{});
+  const specialistId=String(userDoc.specialistId||userDoc.specialist_id||claims.specialistId||"");
+  return {uid:user.localId,email:user.email||"",role,specialistId,permissions,accessProfileId:accessId,accessProfileName:accessProfile.name||userDoc.accessProfileName||""};
+}
+function decodeFirestoreMap_(fields){
+  const out={};
+  Object.keys(fields||{}).forEach(k=>{out[k]=decodeFirestoreValue_(fields[k]);});
+  return out;
+}
+function decodeFirestoreValue_(v){
+  if(!v||typeof v!=="object")return v;
+  if("stringValue" in v)return v.stringValue;
+  if("booleanValue" in v)return v.booleanValue;
+  if("integerValue" in v)return Number(v.integerValue);
+  if("doubleValue" in v)return Number(v.doubleValue);
+  if("timestampValue" in v)return v.timestampValue;
+  if("nullValue" in v)return null;
+  if(v.mapValue)return decodeFirestoreMap_(v.mapValue.fields||{});
+  if(v.arrayValue)return (v.arrayValue.values||[]).map(decodeFirestoreValue_);
+  return v;
+}
+function rebatePermissions_(role,source,windows){
+  const p={
+    rebates:{view:false,managePartners:false,manageGoals:false,manageEvaluations:false,applyCredits:false,manageSpecialists:false,viewAll:false,manageAll:false},
+    dataUpdate:{view:false,import:false}
+  };
+  if(role==="admin"){
+    Object.keys(p.rebates).forEach(k=>p.rebates[k]=true);p.dataUpdate={view:true,import:true};return p;
+  }
+  if(source&&typeof source==="object"){
+    Object.keys(p).forEach(m=>Object.keys(p[m]).forEach(a=>p[m][a]=source[m]?.[a]===true));
+  }else if(role==="specialist"){
+    p.rebates={view:true,managePartners:true,manageGoals:true,manageEvaluations:true,applyCredits:true,manageSpecialists:false,viewAll:false,manageAll:false};
+  }else{
+    if(windows.rebates===true)p.rebates.view=true;
+    if(windows.dataUpdate===true)p.dataUpdate.view=true;
+  }
+  Object.keys(p).forEach(m=>{
+    if(Object.keys(p[m]).some(a=>a!=="view"&&p[m][a]))p[m].view=true;
+    if(p[m].manageAll)p[m].viewAll=true;
+  });
+  return p;
+}
+function hasPermission_(session,moduleName,action){
+  return !!(session&&(session.role==="admin"||(session.permissions&&session.permissions[moduleName]&&session.permissions[moduleName][action]===true)));
+}
+function requirePermission_(session,moduleName,action){
+  if(!hasPermission_(session,moduleName,action))throw new Error("Tu perfil no tiene permiso para «"+action+"» en "+moduleName+".");
 }
 function requireAdmin_(session) { if (session.role !== "admin") throw new Error("Esta acción requiere un perfil administrador."); }
-// La cartera depende de este vínculo firmado: nunca se toma el especialista desde el navegador.
+// El vínculo specialistId sigue siendo obligatorio para el perfil legado de Especialista.
 function assertSpecialistLink_(session) {
   if (session.role !== "specialist") return;
   if (!session.specialistId) throw new Error("Tu usuario Firebase no está vinculado a un especialista de Google Sheets.");
   const linked = rows_(SHEET_NAMES.specialists).find((row) => row.id === session.specialistId && row.activo !== "false");
   if (!linked) throw new Error("El ID de especialista de tu usuario Firebase no existe o está inactivo en Google Sheets.");
 }
-function authorizePartner_(session, partnerId) {
-  if (session.role === "admin") return;
-  const partner = byId_(SHEET_NAMES.partners, partnerId);
-  if (!partner || partner.activo === "false" || partner.especialista_id !== session.specialistId) throw new Error("No puedes gestionar este aliado.");
+function authorizePartner_(session,partnerId){
+  if(session.role==="admin"||hasPermission_(session,"rebates","manageAll"))return;
+  const partner=byId_(SHEET_NAMES.partners,partnerId);
+  if(!partner||partner.activo==="false"||!session.specialistId||partner.especialista_id!==session.specialistId)throw new Error("No puedes gestionar este aliado.");
 }
-function authorizeEvaluation_(session, partnerId) { authorizePartner_(session, partnerId); }
-function savePartnerAuthorized_(data, session) {
-  if (session.role === "admin") return savePartner_(data);
-  // El navegador genera un ID antes de guardar un aliado nuevo. Sólo se debe
-  // comprobar la pertenencia cuando ese ID ya existe; de lo contrario se
-  // bloquearía erróneamente la creación con "No puedes gestionar este aliado".
-  const existing = data.id && byId_(SHEET_NAMES.partners, data.id);
-  if (existing) authorizePartner_(session, existing.id);
-  // El especialista sólo puede crear aliados dentro de su propia cartera.
-  return savePartner_({ ...data, especialista_id: session.specialistId });
+function authorizeEvaluation_(session,partnerId){authorizePartner_(session,partnerId);}
+function savePartnerAuthorized_(data,session){
+  const manageAll=hasPermission_(session,"rebates","manageAll");
+  const existing=data.id&&byId_(SHEET_NAMES.partners,data.id);
+  if(existing)authorizePartner_(session,existing.id);
+  if(manageAll||session.role==="admin"){
+    const specialistId=String(data.especialista_id||"").trim();
+    if(specialistId){
+      const linked=rows_(SHEET_NAMES.specialists).find(p=>p.id===specialistId&&p.activo!=="false");
+      if(!linked)throw new Error("El especialista asignado no existe o está inactivo.");
+    }
+    return savePartner_(data);
+  }
+  if(!session.specialistId)throw new Error("Esta cuenta necesita un especialista vinculado o el permiso para gestionar toda la cartera.");
+  return savePartner_({...data,especialista_id:session.specialistId});
 }
 function saveParametersAuthorized_(items, session) {
   if (!Array.isArray(items) || !items.length) throw new Error("Agregue las metas del aliado.");
@@ -182,10 +267,11 @@ function saveParametersAuthorized_(items, session) {
   return saveParameters_(items);
 }
 function getData_(session) {
-  const allSpecialists = rows_(SHEET_NAMES.specialists).filter((row) => row.activo !== "false");
-  const allPartners = rows_(SHEET_NAMES.partners).filter((row) => row.activo !== "false");
-  const specialists = session.role === "admin" ? allSpecialists : allSpecialists.filter((row) => row.id === session.specialistId);
-  const partners = session.role === "admin" ? allPartners : allPartners.filter((row) => row.especialista_id === session.specialistId);
+  const allSpecialists=rows_(SHEET_NAMES.specialists).filter(row=>row.activo!=="false");
+  const allPartners=rows_(SHEET_NAMES.partners).filter(row=>row.activo!=="false");
+  const canViewAll=session.role==="admin"||hasPermission_(session,"rebates","viewAll")||hasPermission_(session,"rebates","manageAll");
+  const specialists=canViewAll?allSpecialists:allSpecialists.filter(row=>row.id===session.specialistId);
+  const partners=canViewAll?allPartners:allPartners.filter(row=>row.especialista_id===session.specialistId);
   const partnerIds = partners.reduce((all, partner) => ((all[partner.id] = true), all), {});
   const evaluations = rows_(SHEET_NAMES.evaluations);
   const parameters = rows_(SHEET_NAMES.parameters).filter((row) => row.activo !== "false" && partnerIds[row.aliado_id]);
@@ -201,7 +287,7 @@ function getData_(session) {
     // El cliente necesita saber qué perfil autenticado está viendo la cartera
     // para preasignar aliados. No se usa como fuente de autorización: cada
     // escritura vuelve a validar la sesión y savePartnerAuthorized_ impone el ID.
-    viewer: { role: session.role, specialistId: session.specialistId },
+    viewer: { role: session.role, specialistId: session.specialistId, permissions: session.permissions, accessProfileId: session.accessProfileId, accessProfileName: session.accessProfileName },
     specialists,
     partners: partners.map((partner) => ({ ...partner, quarters: evaluationsByPartner[partner.id] || {} })),
     policy,
