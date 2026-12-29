@@ -176,7 +176,7 @@ function applyRoleUi() {
     ["#newPartnerButton",canCreatePartner()],["#editPartnerButton",currentOwn&&canRebate("managePartners")],
     ["#deletePartnerButton",currentOwn&&canRebate("managePartners")],
     ["#parametersButton",currentOwn&&canRebate("manageGoals")],["#specialistButton",canRebate("manageSpecialists")],
-    ["#reassignPartnerButton",canRebate("manageAll")&&canRebate("managePartners")],
+    ["#reassignPartnerButton",currentOwn&&canRebate("manageAll")&&canRebate("managePartners")],
     ["#applyRebateButton",currentOwn&&canRebate("applyCredits")],["#editEvaluationButton",currentOwn&&canRebate("manageEvaluations")]
   ];
   rules.forEach(([selector,allowed])=>{const el=$(selector);if(el)el.hidden=!allowed;});
@@ -304,6 +304,7 @@ function render() {
   renderSpecialists();
   renderPartnerList();
   renderPartnerDetail();
+  applyRoleUi();
 }
 function renderSummary() {
   const results = allEvaluations();
