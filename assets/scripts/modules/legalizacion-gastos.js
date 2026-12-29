@@ -127,9 +127,17 @@ function canLegal(action) {
     state.session?.actionPermissions?.legalizations?.[action]===true;
 }
 function isAdminSession() { return canLegal('manageAll'); }
+function canManageExpense(expense) {
+  if(canLegal('manageAll'))return true;
+  const p=state.session?.profile||{};
+  const specialistId=p.specialistId||p.specialist_id||p.especialistaId||p.especialista_id||p.Especialista_ID||'';
+  return Boolean(specialistId&&expense?.specialistId===specialistId);
+}
 function applyPermissionsUi() {
   const hide=(selector,allowed)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!allowed;});
-  hide('[data-action="create-expense"]',canLegal('create'));
+  const profile=state.session?.profile||{};
+  const hasSpecialist=Boolean(profile.specialistId||profile.specialist_id||profile.especialistaId||profile.especialista_id||profile.Especialista_ID);
+  hide('[data-action="create-expense"]',canLegal('create')&&(canLegal('manageAll')||hasSpecialist));
   hide('[data-action="open-invoice-form"]',canLegal('createInvoices'));
   hide('[data-action="download-excel"],[data-action="download-supports"],[data-action="finalize-expense"]',canLegal('download'));
   [...elements.expenseStatus.options].forEach(option=>{
@@ -193,8 +201,10 @@ function profileName() { return state.session?.profile?.displayName || state.ses
 function showExpenseModal(id = null) {
   const item=state.expenses.find(expense=>expense.id===id);
   const reviewOnly=Boolean(item)&&!canLegal('edit');
+  if(id&&!canManageExpense(item))return status('No tienes permiso para gestionar esta salida.',true);
   if(id&&!canLegal('edit')&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil no tiene permiso para editar o revisar salidas.',true);
   if(!id&&!canLegal('create'))return status('Tu perfil no tiene permiso para crear salidas.',true);
+  if(!id&&!canLegal('manageAll')&&!((state.session?.profile?.specialistId)||(state.session?.profile?.specialist_id)||(state.session?.profile?.Especialista_ID)))return status('Para crear salidas debes estar vinculado a un especialista o tener permiso de gestión global.',true);
   state.editingId=id;
   const admin = isAdminSession();
   elements.expenseModalTitle.textContent = item ? 'Editar salida' : 'Nueva salida';
@@ -286,9 +296,10 @@ function renderExpenseList() {
   const query=elements.search.value.toLowerCase();
   const list=state.expenses.filter(item=>(item.number+' '+item.name+' '+item.partnerName+' '+item.owner+' '+item.destination).toLowerCase().includes(query));
   elements.expenseList.innerHTML=list.length?list.map(item=>{
-    const edit=canLegal('edit')?'<button class="cufe-button cufe-button--secondary" data-edit="'+escapeHtml(item.id)+'">Editar</button>':'';
-    const review=(canLegal('approve')||canLegal('reject'))?'<button class="cufe-button cufe-button--secondary" data-review="'+escapeHtml(item.id)+'">Revisar</button>':'';
-    const remove=canLegal('delete')?'<button class="cufe-button cufe-button--danger" data-delete="'+escapeHtml(item.id)+'">Eliminar</button>':'';
+    const scoped=canManageExpense(item);
+    const edit=scoped&&canLegal('edit')?'<button class="cufe-button cufe-button--secondary" data-edit="'+escapeHtml(item.id)+'">Editar</button>':'';
+    const review=scoped&&(canLegal('approve')||canLegal('reject'))?'<button class="cufe-button cufe-button--secondary" data-review="'+escapeHtml(item.id)+'">Revisar</button>':'';
+    const remove=scoped&&canLegal('delete')?'<button class="cufe-button cufe-button--danger" data-delete="'+escapeHtml(item.id)+'">Eliminar</button>':'';
     return '<article class="cufe-card"><div class="cufe-card__top"><h2>'+escapeHtml(item.name||'Salida sin motivo')+'</h2><span class="cufe-badge">'+escapeHtml(item.status)+'</span></div>'+
       '<p class="cufe-meta">'+(item.number?'No. '+escapeHtml(item.number)+'<br>':'')+'📅 '+escapeHtml(formatDate(item.date))+'<br>👤 '+escapeHtml(item.owner||'-')+'<br>🤝 '+escapeHtml(item.partnerName||'-')+'<br>📍 '+escapeHtml(item.destination||'-')+'</p>'+
       '<strong class="cufe-money">'+currency(totalExpense(item))+'</strong><p class="cufe-meta">🧾 '+(item.invoices||[]).length+' gasto(s)</p>'+
@@ -395,17 +406,20 @@ function renderDetail() {
   elements.detailTitle.textContent=expense.name;
   elements.detailMeta.textContent=formatDate(expense.date)+' · '+(expense.owner||'-')+' · '+(expense.destination||'-')+' · '+(expense.invoices||[]).length+' facturas';
   const invoices=orderedInvoices(expense);
+  const addInvoiceButton=$('[data-action="open-invoice-form"]');
+  if(addInvoiceButton)addInvoiceButton.hidden=!(canManageExpense(expense)&&canLegal('createInvoices'));
   elements.invoiceTableWrap.innerHTML=invoices.length
     ? '<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>NIT emisor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>'+
       invoices.map((item,index)=>{
-        const receiptButton=item.requiresReceipt&&canLegal('attachments')
+        const scoped=canManageExpense(expense);
+        const receiptButton=scoped&&item.requiresReceipt&&canLegal('attachments')
           ? '<button class="cufe-button cufe-button--mini '+(item.receiptUrl?'cufe-button--support-ready':'cufe-button--support-pending')+'" data-add-receipt="'+escapeHtml(item.id)+'">'+(item.receiptUrl?'Reemplazar soporte':'+ Soporte')+'</button>':'';
-        const rutButton=canLegal('attachments')
+        const rutButton=scoped&&canLegal('attachments')
           ? '<button class="cufe-button cufe-button--mini '+(item.rutUrl?'cufe-button--support-ready':'cufe-button--secondary')+'" data-add-rut="'+escapeHtml(item.id)+'">'+(item.rutUrl?'Reemplazar RUT':'+ RUT')+'</button>':'';
         const hasFiles=Boolean(item.supportUrl||item.supportPath||item.receiptUrl||item.receiptPath||item.rutUrl||item.rutPath);
         const viewButton=hasFiles&&canLegal('download')
           ? '<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="'+escapeHtml(item.id)+'" aria-label="Ver archivos de factura '+escapeHtml(item.number||'')+'" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>':'';
-        const deleteButton=canLegal('deleteInvoices')
+        const deleteButton=scoped&&canLegal('deleteInvoices')
           ? '<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="'+escapeHtml(item.id)+'">Eliminar</button>':'';
         const nit=item.nit
           ? '<span class="cufe-rues-hover" tabindex="0" role="button" aria-label="Ver información RUES del NIT '+escapeHtml(item.nit)+'" data-rues-nit="'+escapeHtml(item.nit)+'"><span class="cufe-rues-hover__nit">'+escapeHtml(item.nit)+'</span><span class="cufe-rues-tooltip" role="tooltip"><span class="cufe-rues-tooltip__content">Pasa el cursor para consultar RUES.</span></span></span>'
@@ -437,6 +451,7 @@ function renderReceiptRequirement() {
 }
 function openInvoiceForm() {
   if(!canLegal('createInvoices'))return status('Tu perfil no tiene permiso para agregar facturas.',true);
+  if(!canManageExpense(activeExpense()))return status('No tienes permiso para agregar facturas a esta salida.',true);
   clearInvoiceForm();
   elements.invoiceCapturePanel.hidden = false;
 }
@@ -758,7 +773,8 @@ function updateInvoiceTotal() {
 }
 async function addInvoice() {
   if(!canLegal('createInvoices'))return status('Tu perfil no tiene permiso para agregar facturas.',true);
-  const expense = activeExpense();
+  const expense=activeExpense();
+  if(!canManageExpense(expense))return status('No tienes permiso para agregar facturas a esta salida.',true);
   if (!expense) return;
   if (!state.pendingSupport && state.pendingXmlRead) {
     elements.invoiceSourceStatus.textContent = 'Falta adjuntar el PDF original emitido por el proveedor/DIAN. El XML solo se utiliza para leer los datos.';
@@ -851,7 +867,8 @@ async function addInvoice() {
 }
 async function addReceipt(invoiceId) {
   if(!canLegal('attachments'))return status('Tu perfil no tiene permiso para adjuntar soportes.',true);
-  const expense = activeExpense(); const file = state.pendingReceipt; if (!expense || !file) return;
+  const expense=activeExpense();if(!canManageExpense(expense))return status('No tienes permiso para modificar los soportes de esta salida.',true);
+  const file=state.pendingReceipt;if(!expense||!file)return;
   try {
     const uploaded = await duringUpdate('Subiendo soporte firmado…',() => upload(file,expense.id,invoiceId,'recibo-caja',expense.invoices.find((item)=>item.id===invoiceId)?.receiptId || createId('REC')));
     const saved = await api('attachReceipt',{ID_Legalizacion:expense.id,ID_Gasto:invoiceId,Recibo_firmado:uploaded.path || uploaded.url});
@@ -863,7 +880,8 @@ async function addReceipt(invoiceId) {
 }
 async function addRut(invoiceId,file) {
   if(!canLegal('attachments'))return status('Tu perfil no tiene permiso para adjuntar soportes.',true);
-  const expense=activeExpense(); if(!expense||!file)return;
+  const expense=activeExpense();if(!canManageExpense(expense))return status('No tienes permiso para modificar los soportes de esta salida.',true);
+  if(!expense||!file)return;
   try {
     const uploaded=await duringUpdate('Subiendo RUT…',() => upload(file,expense.id,invoiceId,'rut',expense.invoices.find((item)=>item.id===invoiceId)?.rutId || createId('RUT')));
     const saved=await api('attachRut',{ID_Legalizacion:expense.id,ID_Gasto:invoiceId,RUT_proveedor:uploaded.path || uploaded.url});
