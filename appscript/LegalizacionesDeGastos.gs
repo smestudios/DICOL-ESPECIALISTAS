@@ -203,7 +203,7 @@ function lgFirebaseSession_(idToken) {
   if (role === 'specialist' && !specialistId) throw new Error('El perfil ESPECIALISTA no tiene specialistId en Firestore.');
   var accessProfile = {};
   var accessProfileId = String(profile.accessProfileId || '').trim();
-  if (accessProfileId) {
+  if (accessProfileId && accessProfileId !== 'legacy-specialist') {
     var accessUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
       '/databases/(default)/documents/accessProfiles/' + encodeURIComponent(accessProfileId);
     var accessResponse = UrlFetchApp.fetch(accessUrl, { method:'get', headers:{Authorization:'Bearer '+idToken}, muteHttpExceptions:true });
@@ -587,6 +587,19 @@ function lgSaveExpense_(session, data) {
   if(!id)throw new Error('La salida llegó sin ID_Legalizacion.');
   var tableId=lgTableId_(LG.TABLE_LEGALIZACIONES);
   var existing=lgFindRecord_(tableId,'ID_Legalizacion',id);
+  if(existing && !lgHasPermission_(session,'legalizations','edit')){
+    lgAuthorizeExpense_(session,existing,'manage');
+    var oldStatus=String((existing.fields||{}).Estado||'Pendiente');
+    var statusOnly=String(data.Estado||oldStatus);
+    if(statusOnly===oldStatus)throw new Error('Tu perfil no tiene permiso para editar los datos de esta salida.');
+    if(['Pendiente','En proceso','Revisado','Denegado','Aprobado'].indexOf(statusOnly)<0)throw new Error('El estado de la legalización no es válido.');
+    if(statusOnly==='Denegado')lgRequirePermission_(session,'legalizations','reject');
+    else if(statusOnly==='Revisado'||statusOnly==='Aprobado')lgRequirePermission_(session,'legalizations','approve');
+    else throw new Error('Para regresar una legalización a ese estado se requiere permiso de edición.');
+    var statusFields=lgPrepareWriteFields_(tableId,{Estado:statusOnly},[]);
+    var statusSaved=lgWriteRecord_(tableId,existing,statusFields);
+    return {ID_Legalizacion:id,Numero_legalizacion:String((existing.fields||{}).Numero_legalizacion||''),record_id:statusSaved.record_id||existing.record_id,Estado:statusOnly};
+  }
   lgRequirePermission_(session,'legalizations',existing?'edit':'create');
   if(existing)lgAuthorizeExpense_(session,existing,'manage');
   var oldFields=existing?existing.fields||{}:{};
