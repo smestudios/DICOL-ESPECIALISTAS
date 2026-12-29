@@ -178,7 +178,7 @@ function firebaseSession_(idToken) {
   if(!role)throw appError_("FORBIDDEN","Tu cuenta no tiene un rol o perfil de acceso autorizado.");
   const accessId=String(userDoc.accessProfileId||"").trim();
   let accessProfile={};
-  if(accessId){
+  if(accessId && accessId!=="legacy-specialist"){
     const accessUrl="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/databases/(default)/documents/accessProfiles/"+encodeURIComponent(accessId);
     const accessResponse=UrlFetchApp.fetch(accessUrl,{method:"get",headers:{Authorization:"Bearer "+idToken},muteHttpExceptions:true});
     if(accessResponse.getResponseCode()!==200)throw appError_("FORBIDDEN","No fue posible leer el perfil de permisos en Firestore.");
