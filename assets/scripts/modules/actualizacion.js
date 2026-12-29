@@ -11,6 +11,7 @@ const QUARTER_MONTHS = {
 };
 let existingPartners = [];
 let importedPartners = [];
+let canImportData = false;
 let updatedPeriodsByPartner = new Map();
 let updatingPartners = new Set();
 
@@ -150,9 +151,11 @@ function render() {
     const busy = updatingPartners.has(partner.key);
     const action = isFinished
       ? '<span class="import-complete">✓ Trimestres coincidentes actualizados</span>'
-      : remainingValid.length
-        ? `<button class="rebate-button rebate-button--primary" data-update-partner="${escapeHtml(partner.key)}" ${busy ? "disabled" : ""}>${busy ? "Actualizando…" : "Actualizar trimestres coincidentes"}</button>`
-        : '<span class="import-mismatch">Sin trimestres válidos para actualizar</span>';
+      : !canImportData
+        ? '<span class="import-mismatch">Perfil de consulta · sin permiso para actualizar</span>'
+        : remainingValid.length
+          ? `<button class="rebate-button rebate-button--primary" data-update-partner="${escapeHtml(partner.key)}" ${busy ? "disabled" : ""}>${busy ? "Actualizando…" : "Actualizar trimestres coincidentes"}</button>`
+          : '<span class="import-mismatch">Sin trimestres válidos para actualizar</span>';
     const mismatchNote = mismatched.length
       ? `<p class="import-mismatch">Se omiten por validación: ${mismatched.map((item) => escapeHtml(item.periodo)).join(", ")}. Los modelos detectados no coinciden con RESUL. VENTAS.</p>`
       : "";
@@ -174,6 +177,7 @@ function render() {
 }
 
 async function updatePartner(key) {
+  if(!canImportData){setStatus("Tu perfil solo permite consultar esta ventana; no puede actualizar los datos.",true);return;}
   const partner = importedPartners.find((item) => item.key === key);
   if (!partner || updatingPartners.has(key)) return;
   const done = updatedPeriods(partner);
@@ -234,7 +238,8 @@ $("#workbookInput").onchange = async (event) => {
 };
 
 (window.dicolAuthReady || Promise.resolve()).then(async (session) => {
-  if (!session?.actionPermissions?.dataUpdate?.import) { window.location.replace("rebates.html"); return; }
+  if (!session?.actionPermissions?.dataUpdate?.view) { window.location.replace("rebates.html"); return; }
+  canImportData = session.actionPermissions.dataUpdate.import === true;
   const data = await api("getData");
   existingPartners = data.partners || [];
 });
