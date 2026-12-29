@@ -71,6 +71,10 @@ Los formatos oficiales descargables se encuentran en `assets/templates/`: `S-CON
 
 El nuevo tablero `rebates.html` ofrece seguimiento por aliado y trimestre, gestión local de aliados/especialistas y una lectura de indicadores. La guía de operación y la base para Google Apps Script están en [`docs/REBATES.md`](docs/REBATES.md) y [`appscript/Code.gs`](appscript/Code.gs).
 
-## Cierre de legalizaciones
+## Legalización de gastos
 
-La legalización usa un Apps Script y una hoja de cálculo independientes de rebates: **LEGALIZACIONES DE GASTOS**. Cada salida genera una pestaña propia asociada al ID de especialista firmado por Firebase y guarda sus soportes en `Facturas/<especialista>/<salida>/` del repositorio configurado. Al finalizar se solicitan `Legalizaciones.xlsx` y `Facturas.pdf`; después de la confirmación se eliminan la pestaña, el registro y todos sus archivos. La instalación del Apps Script, el token de GitHub y la URL que debe configurarse en el frontend están documentados en [Legalizaciones de gastos](docs/LEGALIZACIONES_DE_GASTOS.md).
+El módulo de Legalizaciones utiliza **Lark Base** para las salidas, facturas y soportes. El backend independiente está en appscript/LegalizacionesDeGastos.gs y su instalación se documenta en [Legalizaciones de gastos](docs/LEGALIZACIONES_DE_GASTOS.md). No utiliza Google Sheets como almacenamiento de legalizaciones.
+
+## Perfiles y permisos
+
+El portal separa rol base, perfil de acceso y permisos operativos. Las cuentas de áreas administrativas pueden usar el rol base staff; ADMIN crea perfiles como Gerencia o Administrativo y asigna accesos por ventana y operación. La guía está en [Acceso y perfiles](docs/ACCESO_Y_PERFILES.md).
