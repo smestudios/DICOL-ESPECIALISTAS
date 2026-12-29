@@ -254,8 +254,8 @@ function lgFirstValue_(values) {
 function lgPermissions_(role, source, windows) {
   var result={legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false}};
   if(role==='admin'){Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=true;});return result;}
-  if(source && source.legalizations){
-    Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=source.legalizations[k]===true;});
+  if(source && typeof source==='object'){
+    Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=source.legalizations && source.legalizations[k]===true;});
   }else if(role==='specialist' && (!windows || windows.legalizations!==false)){
     result.legalizations={view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false};
   }else if(windows && windows.legalizations===true){result.legalizations.view=true;}
