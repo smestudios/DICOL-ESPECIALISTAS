@@ -88,3 +88,34 @@ El Apps Script ya no entrega datos por `GET` ni acepta acciones sin sesión Fire
 ## Reglas de Firestore
 
 El archivo [`firebase/firestore.rules`](../firebase/firestore.rules) permite a un administrador leer y modificar todos los perfiles. Un especialista sólo puede leer su propio perfil y cambiar `displayName` o `country`; no puede alterar su rol, estado, correo ni `specialistId`. Los aliados, metas, evaluaciones y créditos de rebate se protegen en Apps Script, que filtra la cartera usando el custom claim firmado `specialistId`.
+
+
+## Perfiles de acceso por ventanas del portal
+
+El portal ahora mantiene dos conceptos separados:
+
+- **Rol de sistema** (\`role\`): conserva la autorización administrativa de los servicios actuales. ADMIN es un rol protegido.
+- **Perfil de acceso** (\`accessProfileId\`): define qué ventanas aparecen disponibles para la persona. Sus documentos se guardan en la colección Firestore \`accessProfiles\`.
+
+El administrador puede entrar a **Perfiles y accesos** desde el menú lateral para crear perfiles como Gerencia, Administrativo, Finanzas o Comercial, habilitar Legalización de gastos y/o Rebates, y asignar el perfil a una cuenta existente de Firebase Authentication que ya tenga su documento en \`users/{uid}\`.
+
+### Reglas de esta primera etapa
+
+1. Inicio se conserva como ventana de entrada para cualquier perfil.
+2. Legalización y Rebates se pueden asignar desde la pantalla de perfiles.
+3. Actualización de datos y Perfiles y accesos permanecen reservados al rol ADMIN. El servicio de importación de Rebates todavía valida ADMIN directamente.
+4. El perfil ADMIN siempre conserva todas las ventanas y no puede ser limitado desde la interfaz.
+5. El cambio de perfil se aplica al iniciar sesión de nuevo.
+6. Esta pantalla asigna perfiles a cuentas existentes; no crea credenciales nuevas de Firebase Authentication. Las cuentas nuevas continúan creándose con la herramienta administrativa segura \`tools/manage_users.py\`.
+
+### Reglas de Firestore
+
+El proyecto referencia \`firebase/firestore.rules\` desde \`firebase.json\`. Para habilitar la pantalla, despliega las reglas con:
+
+\`\`\`bash
+npx firebase-tools deploy --only firestore:rules --project dicol-especialistas
+\`\`\`
+
+Las reglas permiten que cada persona lea su propio perfil, que ADMIN consulte los usuarios y que sólo ADMIN cree/edite/elimine documentos de \`accessProfiles\` o asigne el perfil a otros usuarios. No despliegues reglas distintas sin revisar las colecciones que utilice tu proyecto Firebase.
+
+**Alcance de seguridad:** el menú y la protección de rutas aplican las ventanas del perfil. Las acciones de negocio siguen usando las comprobaciones actuales del servidor (ADMIN/ESPECIALISTA); para que Gerencia o Administrativo tengan permisos operativos propios —por ejemplo, aprobar, editar o consultar todas las legalizaciones— debe ampliarse también la autorización de cada Apps Script. Ocultar una ventana no reemplaza esa validación del servidor.
