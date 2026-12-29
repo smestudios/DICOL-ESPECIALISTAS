@@ -164,13 +164,16 @@ async function loadData() {
   }
   render();
 }
+function canRebate(action){return userRole==="admin"||state.viewer?.permissions?.rebates?.[action]===true;}
 function applyRoleUi() {
-  const isAdmin = userRole === "admin";
-  const specialistControls = ["#newPartnerButton", "#parametersButton", "#editPartnerButton", "#deletePartnerButton"];
-  specialistControls.forEach((selector) => { const control = $(selector); if (control) control.hidden = !["admin", "specialist"].includes(userRole); });
-  ["#specialistButton", "#reassignPartnerButton"].forEach((selector) => { const control = $(selector); if (control) control.hidden = !isAdmin; });
-  const partnerSelect = $("#partnerSpecialist");
-  if (partnerSelect) partnerSelect.disabled = !isAdmin;
+  const rules=[
+    ["#newPartnerButton","managePartners"],["#editPartnerButton","managePartners"],["#deletePartnerButton","managePartners"],
+    ["#parametersButton","manageGoals"],["#specialistButton","manageSpecialists"],["#reassignPartnerButton","manageAll"],
+    ["#applyRebateButton","applyCredits"],["#editEvaluationButton","manageEvaluations"]
+  ];
+  rules.forEach(([selector,action])=>{const el=$(selector);if(el)el.hidden=!canRebate(action);});
+  const partnerSelect=$("#partnerSpecialist");if(partnerSelect)partnerSelect.disabled=!canRebate("manageAll");
+  document.querySelectorAll('[data-view="specialists"]').forEach(el=>{el.hidden=!(canRebate("viewAll")||canRebate("manageSpecialists"));});
 }
 async function persist(action, data, id) {
   if (pendingActions.has(action)) return false;
@@ -611,18 +614,14 @@ function renderInsights(result) {
   ).join("");
 }
 function openPartnerDialog(partner) {
-  const isAdmin = userRole === "admin";
-  const ownSpecialist = state.specialists.find(
-    (person) => person.id === state.viewer.specialistId,
-  ) || state.specialists[0];
-  if (isAdmin && !state.specialists.length) {
-    alert("Agregue primero un especialista de DICOL.");
-    $("#specialistDialog").showModal();
-    return;
+  const canAssign=canRebate("manageAll");
+  const ownSpecialist=state.specialists.find(person=>person.id===state.viewer.specialistId);
+  if(canAssign&&!state.specialists.length){
+    if(canRebate("manageSpecialists")){$("#specialistDialog").showModal();return;}
+    alert("No hay especialistas disponibles para asignar. Solicita al administrador que revise el directorio DICOL.");return;
   }
-  if (!isAdmin && !ownSpecialist) {
-    alert("No fue posible identificar su perfil de especialista. Cierre sesión e ingrese de nuevo; si el problema continúa, solicite al administrador verificar el vínculo de su cuenta.");
-    return;
+  if(!canAssign&&!ownSpecialist){
+    alert("Esta cuenta no tiene un especialista vinculado. Para crear aliados debe tener un especialista asignado o el permiso de gestionar toda la cartera.");return;
   }
   $("#partnerDialogTitle").textContent = partner
     ? "Editar aliado"
@@ -636,7 +635,7 @@ function openPartnerDialog(partner) {
   $("#partnerNotes").value = partner?.notes || "";
   const partnerSpecialist = $("#partnerSpecialist");
   const specialistHelp = $("#partnerSpecialistHelp");
-  if (isAdmin) {
+  if (canAssign) {
     partnerSpecialist.disabled = false;
     specialistHelp.hidden = true;
     const selectedId = partner?.specialistId || "";
@@ -645,12 +644,10 @@ function openPartnerDialog(partner) {
       ...state.specialists.map((person) => `<option value="${person.id}" ${selectedId === person.id ? "selected" : ""}>${esc(person.name)}${person.zone ? ` — ${esc(person.zone)}` : ""}</option>`),
     ].join("");
   } else {
-    // Un especialista siempre crea aliados en su propia cartera. El servidor
-    // vuelve a imponer esta asignación aunque se altere el navegador.
-    partnerSpecialist.disabled = true;
-    partnerSpecialist.innerHTML = `<option value="${ownSpecialist.id}">${esc(ownSpecialist.name)}${ownSpecialist.zone ? ` — ${esc(ownSpecialist.zone)}` : ""}</option>`;
-    specialistHelp.textContent = `Este aliado se asignará automáticamente a tu perfil: ${ownSpecialist.name}.`;
-    specialistHelp.hidden = false;
+    partnerSpecialist.disabled=true;
+    partnerSpecialist.innerHTML='<option value="'+esc(ownSpecialist.id)+'">'+esc(ownSpecialist.name)+(ownSpecialist.zone?' — '+esc(ownSpecialist.zone):'')+'</option>';
+    specialistHelp.textContent='Este aliado se asignará automáticamente a tu cartera: '+ownSpecialist.name+'.';
+    specialistHelp.hidden=false;
   }
   $("#partnerDialog").showModal();
 }
