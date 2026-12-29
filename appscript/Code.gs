@@ -5,8 +5,9 @@
  * desde la pantalla "Metas del aliado"; setup no crea metas sin aliado.
  *
  * Seguridad: configure FIREBASE_WEB_API_KEY en las propiedades del script con
- * configureFirebaseApiKey('...'). Los roles llegan como custom claims firmados
- * por Firebase; nunca se aceptan desde el navegador.
+ * configureFirebaseApiKey('...'). Firebase valida el ID token; el rol base,
+ * el perfil asignado y los permisos operativos se leen desde Firestore.
+ * No se aceptan roles ni permisos enviados en el cuerpo del navegador.
  */
 const SHEET_NAMES = {
   specialists: "Especialistas",
