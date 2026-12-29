@@ -130,13 +130,13 @@ function isAdminSession() { return canLegal('manageAll'); }
 function canManageExpense(expense) {
   if(canLegal('manageAll'))return true;
   const p=state.session?.profile||{};
-  const specialistId=p.specialistId||p.specialist_id||p.especialistaId||p.especialista_id||p.Especialista_ID||'';
+  const specialistId=p.specialistId||p.specialist_id||p.especialistaId||p.especialista_id||p.Especialista_ID||p.idEspecialista||'';
   return Boolean(specialistId&&expense?.specialistId===specialistId);
 }
 function applyPermissionsUi() {
   const hide=(selector,allowed)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!allowed;});
   const profile=state.session?.profile||{};
-  const hasSpecialist=Boolean(profile.specialistId||profile.specialist_id||profile.especialistaId||profile.especialista_id||profile.Especialista_ID);
+  const hasSpecialist=Boolean(profile.specialistId||profile.specialist_id||profile.especialistaId||profile.especialista_id||profile.Especialista_ID||profile.idEspecialista);
   hide('[data-action="create-expense"]',canLegal('create')&&(canLegal('manageAll')||hasSpecialist));
   hide('[data-action="open-invoice-form"]',canLegal('createInvoices'));
   hide('[data-action="download-excel"],[data-action="download-supports"],[data-action="finalize-expense"]',canLegal('download'));
@@ -204,7 +204,7 @@ function showExpenseModal(id = null) {
   if(id&&!canManageExpense(item))return status('No tienes permiso para gestionar esta salida.',true);
   if(id&&!canLegal('edit')&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil no tiene permiso para editar o revisar salidas.',true);
   if(!id&&!canLegal('create'))return status('Tu perfil no tiene permiso para crear salidas.',true);
-  if(!id&&!canLegal('manageAll')&&!((state.session?.profile?.specialistId)||(state.session?.profile?.specialist_id)||(state.session?.profile?.Especialista_ID)))return status('Para crear salidas debes estar vinculado a un especialista o tener permiso de gestión global.',true);
+  if(!id&&!canLegal('manageAll')&&!((state.session?.profile?.specialistId)||(state.session?.profile?.specialist_id)||(state.session?.profile?.especialistaId)||(state.session?.profile?.especialista_id)||(state.session?.profile?.Especialista_ID)||(state.session?.profile?.idEspecialista)))return status('Para crear salidas debes estar vinculado a un especialista o tener permiso de gestión global.',true);
   state.editingId=id;
   const admin = isAdminSession();
   elements.expenseModalTitle.textContent = item ? 'Editar salida' : 'Nueva salida';
