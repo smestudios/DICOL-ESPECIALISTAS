@@ -43,3 +43,6 @@ body.dicol-has-sidebar { min-height: 100vh; padding-left: var(--dicol-sidebar-wi
   .dicol-has-sidebar .navbar { padding-right: 14px; }
   .dicol-has-sidebar .navbar .nav-button { padding: 9px 12px; font-size: 11px; }
 }
+
+.dicol-access-notice { position:fixed; top:88px; right:24px; z-index:1400; max-width:min(420px,calc(100vw - 32px)); padding:13px 16px; border:1px solid #8c7742; border-radius:9px; background:#211b0d; color:#f3d58a; font-size:12px; line-height:1.5; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+@media(max-width:900px) { .dicol-access-notice { top:70px; right:12px; } }
