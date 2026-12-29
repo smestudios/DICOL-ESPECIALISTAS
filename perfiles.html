@@ -1,104 +1,40 @@
 <!doctype html>
-<html lang="es">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#050805" />
-    <title>DICOL | Perfiles y accesos</title>
-    <link rel="stylesheet" href="assets/styles/site.css" />
-    <link rel="stylesheet" href="assets/styles/rebates.css" />
-    <link rel="stylesheet" href="assets/styles/app-shell.css" />
-    <link rel="stylesheet" href="assets/styles/perfiles.css" />
-    <script type="module" src="assets/scripts/auth/auth-guard.js"></script>
-  </head>
-  <body class="rebates-body">
-    <nav class="navbar" aria-label="Barra superior">
-      <div class="nav-actions">
-        <button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button>
-      </div>
-    </nav>
-
-    <main class="profiles-app">
-      <section class="profiles-hero">
-        <div>
-          <p class="eyebrow">ADMINISTRACIÓN DEL PORTAL</p>
-          <h1>Perfiles y accesos</h1>
-          <p>Crea perfiles para las diferentes áreas de DICOL y define a qué ventanas puede entrar cada tipo de usuario. Después asigna el perfil a una cuenta existente.</p>
-        </div>
-      </section>
-
-      <div class="profiles-layout">
-        <section class="profiles-panel">
-          <h2 id="profileFormTitle">Crear perfil</h2>
-          <p class="profiles-help">Ejemplos: Gerencia, Administrativo, Finanzas, Comercial o Especialista. Inicio siempre estará disponible. La actualización masiva permanece reservada al administrador mientras su servicio mantenga esa autorización.</p>
-          <form class="profiles-form" id="profileForm">
-            <label>Nombre del perfil
-              <input id="profileName" maxlength="60" placeholder="Ej. Gerencia" required />
-            </label>
-            <label>Descripción
-              <textarea id="profileDescription" maxlength="240" placeholder="Describe el área o la responsabilidad de este perfil."></textarea>
-            </label>
-
-            <div>
-              <p class="profiles-help">Ventanas a las que tendrá acceso</p>
-              <div class="profiles-window-list">
-                <label class="profiles-window profiles-locked">
-                  <input id="windowHome" type="checkbox" checked disabled />
-                  <span><strong>Inicio</strong><small>Acceso al portal y a los accesos autorizados.</small></span>
-                </label>
-                <label class="profiles-window">
-                  <input id="windowLegalizations" type="checkbox" />
-                  <span><strong>Legalización de gastos</strong><small>Salidas, facturas, soportes y documentos de legalización.</small></span>
-                </label>
-                <label class="profiles-window">
-                  <input id="windowRebates" type="checkbox" />
-                  <span><strong>Gestión de rebates</strong><small>Indicadores comerciales, aliados y seguimiento de rebates.</small></span>
-                </label>
-                <label class="profiles-window profiles-locked">
-                  <input id="windowDataUpdate" type="checkbox" disabled />
-                  <span><strong>Actualización de datos</strong><small>Reservada a ADMIN en esta etapa, porque el servicio de importación valida ese rol directamente.</small></span>
-                </label>
-              </div>
-            </div>
-            <div class="profiles-form-actions">
-              <button class="profiles-button profiles-button--primary" id="saveProfileButton" type="submit">Crear perfil</button>
-              <button class="profiles-button" id="cancelProfileEdit" type="button" hidden>Cancelar edición</button>
-            </div>
-          </form>
-          <p class="profiles-notice" id="profilesNotice" role="status" aria-live="polite"></p>
-        </section>
-
-        <section class="profiles-panel">
-          <h2>Perfiles disponibles</h2>
-          <p class="profiles-help">Los perfiles del sistema no se pueden eliminar. Los perfiles personalizados no se pueden eliminar mientras tengan usuarios asignados.</p>
-          <div class="profiles-list" id="profileList">
-            <div class="profiles-empty">Cargando perfiles…</div>
-          </div>
-        </section>
-      </div>
-
-      <section class="profiles-panel profiles-assignment">
-        <h2>Asignar perfil a un usuario</h2>
-        <p class="profiles-help">Selecciona una cuenta que ya exista en Firebase Authentication y esté registrada en la colección users de Firestore.</p>
-        <form id="assignProfileForm" class="profiles-assignment__row">
-          <label>Cuenta de usuario
-            <select id="assignmentUser" required>
-              <option value="">Cargando usuarios…</option>
-            </select>
-          </label>
-          <label>Perfil de acceso
-            <select id="assignmentProfile" required disabled>
-              <option value="">Selecciona un perfil</option>
-            </select>
-          </label>
-          <button class="profiles-button profiles-button--primary" id="assignProfileButton" type="submit" disabled>Asignar perfil</button>
-        </form>
-        <p class="profiles-assignment-note" id="assignmentHelp">El cambio se aplica al cerrar e iniciar sesión nuevamente. Las cuentas ADMIN tienen acceso total y no se pueden limitar desde esta pantalla.</p>
-      </section>
-    </main>
-
-    <script type="module" src="assets/scripts/auth/logout.js"></script>
-    <script type="module" src="assets/scripts/auth/app-shell.js"></script>
-    <script type="module" src="assets/scripts/modules/perfiles.js"></script>
-  </body>
-</html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050805"><title>DICOL | Perfiles y permisos</title>
+<link rel="stylesheet" href="assets/styles/site.css"><link rel="stylesheet" href="assets/styles/rebates.css">
+<link rel="stylesheet" href="assets/styles/app-shell.css"><link rel="stylesheet" href="assets/styles/perfiles.css">
+<script type="module" src="assets/scripts/auth/auth-guard.js"></script></head>
+<body class="rebates-body">
+<nav class="navbar" aria-label="Barra superior"><div class="nav-actions"><button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button></div></nav>
+<main class="profiles-app">
+<section class="profiles-hero"><div><p class="eyebrow">ADMINISTRACIÓN DEL PORTAL</p><h1>Perfiles y permisos</h1>
+<p>Crea perfiles para cada área de DICOL y define accesos por ventana y por operación. Los permisos se validan en el portal y en los servicios del servidor.</p></div></section>
+<section class="profiles-panel">
+<div class="profiles-panel__heading"><div><h2 id="profileFormTitle">Crear perfil</h2>
+<p class="profiles-help">Activa el acceso al módulo y marca las operaciones permitidas. «Ver todos» habilita consultas globales; «Gestionar todos» permite operar sobre registros de cualquier responsable.</p></div>
+<span class="profiles-fixed-note">Inicio se incluye automáticamente</span></div>
+<form id="profileForm" class="profiles-form">
+<div class="profiles-basic-fields">
+<label>Nombre del perfil<input id="profileName" maxlength="60" placeholder="Ej. Gerencia" required></label>
+<label>Descripción<textarea id="profileDescription" maxlength="240" placeholder="Describe el área o responsabilidad del perfil."></textarea></label>
+</div>
+<div id="permissionGroups" class="profiles-permission-groups"></div>
+<div class="profiles-form-actions"><button class="profiles-button profiles-button--primary" id="saveProfileButton" type="submit">Crear perfil</button>
+<button class="profiles-button" id="cancelProfileEdit" type="button" hidden>Cancelar edición</button></div>
+</form><p class="profiles-notice" id="profilesNotice" role="status" aria-live="polite"></p>
+</section>
+<section class="profiles-panel"><h2>Perfiles disponibles</h2><p class="profiles-help">ADMIN es un rol del sistema protegido. El perfil Especialista predeterminado conserva sus operaciones habituales sobre su propia cartera.</p>
+<div class="profiles-list" id="profileList"><div class="profiles-empty">Cargando perfiles…</div></div></section>
+<section class="profiles-panel profiles-assignment"><h2>Asignar perfil a un usuario</h2>
+<p class="profiles-help">Selecciona una cuenta existente de Firebase Authentication registrada en Firestore.</p>
+<form id="assignProfileForm" class="profiles-assignment__row">
+<label>Cuenta de usuario<select id="assignmentUser" required><option value="">Cargando usuarios…</option></select></label>
+<label>Perfil de acceso<select id="assignmentProfile" required disabled><option value="">Selecciona un perfil</option></select></label>
+<button class="profiles-button profiles-button--primary" id="assignProfileButton" type="submit" disabled>Asignar perfil</button>
+</form><p class="profiles-assignment-note" id="assignmentHelp">El cambio se aplica al iniciar sesión de nuevo. ADMIN conserva todos los permisos y no se puede limitar aquí.</p></section>
+</main>
+<script type="module" src="assets/scripts/auth/logout.js"></script>
+<script type="module" src="assets/scripts/auth/app-shell.js"></script>
+<script type="module" src="assets/scripts/modules/perfiles.js"></script>
+</body></html>
