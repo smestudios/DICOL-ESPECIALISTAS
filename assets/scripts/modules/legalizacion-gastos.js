@@ -121,9 +121,21 @@ function normalizeExpense(record) {
     invoices:(record?.invoices || record?.gastos || []).map(normalizeInvoice)
   };
 }
-function isAdminSession() {
-  const role = String(state.session?.profile?.role || state.session?.profile?.rol || '').trim().toLowerCase();
-  return ['admin','administrador','administrador general'].includes(role);
+function canLegal(action) {
+  const role=String(state.session?.profile?.role||state.session?.profile?.rol||'').trim().toLowerCase();
+  return ['admin','administrador','administrador general'].includes(role) ||
+    state.session?.actionPermissions?.legalizations?.[action]===true;
+}
+function isAdminSession() { return canLegal('manageAll'); }
+function applyPermissionsUi() {
+  const hide=(selector,allowed)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!allowed;});
+  hide('[data-action="create-expense"]',canLegal('create'));
+  hide('[data-action="open-invoice-form"]',canLegal('createInvoices'));
+  hide('[data-action="download-excel"],[data-action="download-supports"],[data-action="finalize-expense"]',canLegal('download'));
+  [...elements.expenseStatus.options].forEach(option=>{
+    if(option.value==='Aprobado'||option.value==='Revisado')option.disabled=!canLegal('approve');
+    if(option.value==='Denegado')option.disabled=!canLegal('reject');
+  });
 }
 async function loadPartners() {
   const url = DICOL_CONFIG.appsScriptUrl;
@@ -161,6 +173,7 @@ async function loadPartners() {
 }
 async function loadExpenses() {
   state.session = await window.dicolAuthReady;
+  applyPermissionsUi();
   await loadPartners().catch((error) => { console.error('No fue posible cargar aliados:',error); elements.expensePartner.disabled = true; });
   const data = await api('listExpenses');
   state.expenses = (data.expenses || []).map(normalizeExpense).filter((expense) => expense.id);
@@ -178,6 +191,8 @@ async function verifySavedExpense(id) {
 
 function profileName() { return state.session?.profile?.displayName || state.session?.user?.displayName || state.session?.user?.email || ''; }
 function showExpenseModal(id = null) {
+  if(id&&!canLegal('edit'))return status('Tu perfil no tiene permiso para editar salidas.',true);
+  if(!id&&!canLegal('create'))return status('Tu perfil no tiene permiso para crear salidas.',true);
   state.editingId = id;
   const item = state.expenses.find((expense) => expense.id === id);
   const admin = isAdminSession();
@@ -248,7 +263,18 @@ async function saveExpense() {
   } catch (error) { status(error.message,true); }
 }
 async function deleteExpense(id) { const item = state.expenses.find((expense) => expense.id === id); if (!item || !confirm(`¿Eliminar la salida "${item.name}" y todos sus gastos asociados de Lark Base? Esta acción no se puede deshacer.`)) return; try { await api('deleteExpense', {}, id); state.expenses = state.expenses.filter((expense) => expense.id !== id); state.activeId = state.expenses[0]?.id || null; render(); status('Salida y gastos eliminados de Lark Base.'); } catch (error) { status(error.message); } }
-function renderExpenseList() { const query = elements.search.value.toLowerCase(); const list = state.expenses.filter((item) => (item.number + ' ' + item.name + ' ' + item.partnerName + ' ' + item.owner + ' ' + item.destination).toLowerCase().includes(query)); elements.expenseList.innerHTML = list.length ? list.map((item) => '<article class="cufe-card"><div class="cufe-card__top"><h2>' + escapeHtml(item.name || 'Salida sin motivo') + '</h2><span class="cufe-badge">' + escapeHtml(item.status) + '</span></div><p class="cufe-meta">' + (item.number ? 'No. ' + escapeHtml(item.number) + '<br>' : '') + '📅 ' + escapeHtml(formatDate(item.date)) + '<br>👤 ' + escapeHtml(item.owner || '-') + '<br>🤝 ' + escapeHtml(item.partnerName || '-') + '<br>📍 ' + escapeHtml(item.destination || '-') + '</p><strong class="cufe-money">' + currency(totalExpense(item)) + '</strong><p class="cufe-meta">🧾 ' + (item.invoices || []).length + ' gasto(s)</p><div class="cufe-card__actions"><button class="cufe-button cufe-button--primary" data-open="' + item.id + '">Abrir salida</button><button class="cufe-button cufe-button--secondary" data-edit="' + item.id + '">Editar</button><button class="cufe-button cufe-button--danger" data-delete="' + item.id + '">Eliminar</button></div></article>').join('') : '<div class="cufe-empty"><h2>No hay salidas creadas</h2><p>Crea una salida para comenzar.</p></div>'; }
+function renderExpenseList() {
+  const query=elements.search.value.toLowerCase();
+  const list=state.expenses.filter(item=>(item.number+' '+item.name+' '+item.partnerName+' '+item.owner+' '+item.destination).toLowerCase().includes(query));
+  elements.expenseList.innerHTML=list.length?list.map(item=>{
+    const edit=canLegal('edit')?'<button class="cufe-button cufe-button--secondary" data-edit="'+escapeHtml(item.id)+'">Editar</button>':'';
+    const remove=canLegal('delete')?'<button class="cufe-button cufe-button--danger" data-delete="'+escapeHtml(item.id)+'">Eliminar</button>':'';
+    return '<article class="cufe-card"><div class="cufe-card__top"><h2>'+escapeHtml(item.name||'Salida sin motivo')+'</h2><span class="cufe-badge">'+escapeHtml(item.status)+'</span></div>'+
+      '<p class="cufe-meta">'+(item.number?'No. '+escapeHtml(item.number)+'<br>':'')+'📅 '+escapeHtml(formatDate(item.date))+'<br>👤 '+escapeHtml(item.owner||'-')+'<br>🤝 '+escapeHtml(item.partnerName||'-')+'<br>📍 '+escapeHtml(item.destination||'-')+'</p>'+
+      '<strong class="cufe-money">'+currency(totalExpense(item))+'</strong><p class="cufe-meta">🧾 '+(item.invoices||[]).length+' gasto(s)</p>'+
+      '<div class="cufe-card__actions"><button class="cufe-button cufe-button--primary" data-open="'+escapeHtml(item.id)+'">Abrir salida</button>'+edit+remove+'</div></article>';
+  }).join(''):'<div class="cufe-empty"><h2>No hay salidas creadas</h2><p>No hay registros para mostrar con los filtros actuales.</p></div>';
+}
 function normalizeRuesNit(value) {
   const raw=String(value || '').trim();
   const base=raw.includes('-') ? raw.split('-')[0] : raw;
@@ -344,7 +370,33 @@ async function showRuesTooltip(target) {
   }
 }
 
-function renderDetail() { const expense = activeExpense(); if (!expense) return; elements.detailTitle.textContent = expense.name; elements.detailMeta.textContent = `${formatDate(expense.date)} · ${expense.owner || '-'} · ${expense.destination || '-'} · ${(expense.invoices || []).length} facturas`; const invoices = orderedInvoices(expense); elements.invoiceTableWrap.innerHTML = invoices.length ? `<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>NIT emisor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>${invoices.map((item,index) => { const receiptButton = item.requiresReceipt ? `<button class="cufe-button cufe-button--mini ${item.receiptUrl ? 'cufe-button--support-ready' : 'cufe-button--support-pending'}" data-add-receipt="${item.id}">${item.receiptUrl ? 'Reemplazar soporte' : '+ Soporte'}</button>` : ''; const rutButton = `<button class="cufe-button cufe-button--mini ${item.rutUrl ? 'cufe-button--support-ready' : 'cufe-button--secondary'}" data-add-rut="${item.id}">${item.rutUrl ? 'Reemplazar RUT' : '+ RUT'}</button>`; const hasViewableFiles = Boolean(item.supportUrl || item.supportPath || item.receiptUrl || item.receiptPath || item.rutUrl || item.rutPath); const viewButton = hasViewableFiles ? `<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="${item.id}" aria-label="Ver archivos de factura ${escapeHtml(item.number || '')}" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>` : ''; return `<tr><td>${index+1}</td><td>${escapeHtml(formatDate(item.date))}</td><td>${escapeHtml(item.number)}</td><td>${escapeHtml(item.supplier)}</td><td>${item.nit ? `<span class="cufe-rues-hover" tabindex="0" role="button" aria-label="Ver información RUES del NIT ${escapeHtml(item.nit)}" data-rues-nit="${escapeHtml(item.nit)}"><span class="cufe-rues-hover__nit">${escapeHtml(item.nit)}</span><span class="cufe-rues-tooltip" role="tooltip"><span class="cufe-rues-tooltip__content">Pasa el cursor para consultar RUES.</span></span></span>` : '<span class="cufe-muted">Sin NIT</span>'}</td><td>${currency(item.amount)}</td><td>${item.supportUrl ? '✓ Principal' : 'Pendiente'}${item.requiresReceipt ? (item.receiptUrl ? ' · soporte firmado' : ' · requiere firma') : ''}${item.rutUrl ? ' · RUT' : ''}</td><td><div class="cufe-row-actions">${receiptButton}${rutButton}${viewButton}<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="${item.id}">Eliminar</button></div></td></tr>`; }).join('')}<tr class="cufe-total-row"><td colspan="5">TOTAL</td><td>${currency(totalExpense(expense))}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="cufe-empty cufe-empty--small">Aún no hay facturas.</div>'; }
+function renderDetail() {
+  const expense=activeExpense();if(!expense)return;
+  elements.detailTitle.textContent=expense.name;
+  elements.detailMeta.textContent=formatDate(expense.date)+' · '+(expense.owner||'-')+' · '+(expense.destination||'-')+' · '+(expense.invoices||[]).length+' facturas';
+  const invoices=orderedInvoices(expense);
+  elements.invoiceTableWrap.innerHTML=invoices.length
+    ? '<p class="cufe-order-note">El Excel y Facturas.pdf usan este mismo orden: fecha más antigua a más reciente.</p><div class="cufe-table-wrap"><table><thead><tr><th>#</th><th>Fecha</th><th>Factura</th><th>Proveedor</th><th>NIT emisor</th><th>Valor</th><th>Soporte</th><th></th></tr></thead><tbody>'+
+      invoices.map((item,index)=>{
+        const receiptButton=item.requiresReceipt&&canLegal('attachments')
+          ? '<button class="cufe-button cufe-button--mini '+(item.receiptUrl?'cufe-button--support-ready':'cufe-button--support-pending')+'" data-add-receipt="'+escapeHtml(item.id)+'">'+(item.receiptUrl?'Reemplazar soporte':'+ Soporte')+'</button>':'';
+        const rutButton=canLegal('attachments')
+          ? '<button class="cufe-button cufe-button--mini '+(item.rutUrl?'cufe-button--support-ready':'cufe-button--secondary')+'" data-add-rut="'+escapeHtml(item.id)+'">'+(item.rutUrl?'Reemplazar RUT':'+ RUT')+'</button>':'';
+        const hasFiles=Boolean(item.supportUrl||item.supportPath||item.receiptUrl||item.receiptPath||item.rutUrl||item.rutPath);
+        const viewButton=hasFiles&&canLegal('download')
+          ? '<button class="cufe-button cufe-button--secondary cufe-button--mini cufe-icon-button" type="button" data-view-invoice="'+escapeHtml(item.id)+'" aria-label="Ver archivos de factura '+escapeHtml(item.number||'')+'" title="Ver factura, soporte o RUT"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>':'';
+        const deleteButton=canLegal('deleteInvoices')
+          ? '<button class="cufe-button cufe-button--danger cufe-button--mini" data-remove-invoice="'+escapeHtml(item.id)+'">Eliminar</button>':'';
+        const nit=item.nit
+          ? '<span class="cufe-rues-hover" tabindex="0" role="button" aria-label="Ver información RUES del NIT '+escapeHtml(item.nit)+'" data-rues-nit="'+escapeHtml(item.nit)+'"><span class="cufe-rues-hover__nit">'+escapeHtml(item.nit)+'</span><span class="cufe-rues-tooltip" role="tooltip"><span class="cufe-rues-tooltip__content">Pasa el cursor para consultar RUES.</span></span></span>'
+          : '<span class="cufe-muted">Sin NIT</span>';
+        return '<tr><td>'+(index+1)+'</td><td>'+escapeHtml(formatDate(item.date))+'</td><td>'+escapeHtml(item.number)+'</td><td>'+escapeHtml(item.supplier)+'</td><td>'+nit+'</td><td>'+currency(item.amount)+'</td><td>'+
+          (item.supportUrl?'✓ Principal':'Pendiente')+(item.requiresReceipt?(item.receiptUrl?' · soporte firmado':' · requiere firma'):'')+(item.rutUrl?' · RUT':'')+
+          '</td><td><div class="cufe-row-actions">'+receiptButton+rutButton+viewButton+deleteButton+'</div></td></tr>';
+      }).join('')+
+      '<tr class="cufe-total-row"><td colspan="5">TOTAL</td><td>'+currency(totalExpense(expense))+'</td><td colspan="2"></td></tr></tbody></table></div>'
+    : '<div class="cufe-empty cufe-empty--small">Aún no hay facturas.</div>';
+}
 function render() { renderExpenseList(); if (elements.detailModal.classList.contains('is-open')) renderDetail(); }
 
 function validate(file) {
@@ -364,6 +416,7 @@ function renderReceiptRequirement() {
   elements.receiptRequirementToggle.querySelector('.cufe-switch__label').textContent = state.pendingRequiresReceipt ? 'Activo' : 'Inactivo';
 }
 function openInvoiceForm() {
+  if(!canLegal('createInvoices'))return status('Tu perfil no tiene permiso para agregar facturas.',true);
   clearInvoiceForm();
   elements.invoiceCapturePanel.hidden = false;
 }
@@ -684,6 +737,7 @@ function updateInvoiceTotal() {
   elements.invoiceTotal.value = (subtotal + iva + inc + tip - rete).toFixed(2);
 }
 async function addInvoice() {
+  if(!canLegal('createInvoices'))return status('Tu perfil no tiene permiso para agregar facturas.',true);
   const expense = activeExpense();
   if (!expense) return;
   if (!state.pendingSupport && state.pendingXmlRead) {
@@ -776,6 +830,7 @@ async function addInvoice() {
   }
 }
 async function addReceipt(invoiceId) {
+  if(!canLegal('attachments'))return status('Tu perfil no tiene permiso para adjuntar soportes.',true);
   const expense = activeExpense(); const file = state.pendingReceipt; if (!expense || !file) return;
   try {
     const uploaded = await duringUpdate('Subiendo soporte firmado…',() => upload(file,expense.id,invoiceId,'recibo-caja',expense.invoices.find((item)=>item.id===invoiceId)?.receiptId || createId('REC')));
@@ -787,6 +842,7 @@ async function addReceipt(invoiceId) {
   } catch (error) { status(error.message,true); }
 }
 async function addRut(invoiceId,file) {
+  if(!canLegal('attachments'))return status('Tu perfil no tiene permiso para adjuntar soportes.',true);
   const expense=activeExpense(); if(!expense||!file)return;
   try {
     const uploaded=await duringUpdate('Subiendo RUT…',() => upload(file,expense.id,invoiceId,'rut',expense.invoices.find((item)=>item.id===invoiceId)?.rutId || createId('RUT')));
@@ -801,7 +857,7 @@ async function removeInvoice(invoiceId) { const expense = activeExpense(); if (!
 
 function excelDate(value) { if (!value) return null; if (value instanceof Date && !Number.isNaN(value.getTime())) return new Date(value.getFullYear(),value.getMonth(),value.getDate()); const raw=String(value).trim(); let year,month,day; let match=raw.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/); if (match) { year=Number(match[1]); month=Number(match[2]); day=Number(match[3]); } else { match=raw.match(/^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})/); if (match) { day=Number(match[1]); month=Number(match[2]); year=Number(match[3]); } } if (!match) { const parsed=new Date(raw); if (Number.isNaN(parsed.getTime())) return null; year=parsed.getFullYear(); month=parsed.getMonth()+1; day=parsed.getDate(); } const date=new Date(year,month-1,day); if (date.getFullYear()!==year || date.getMonth()!==month-1 || date.getDate()!==day) return null; return date; }
 function missingReceipts(expense) { return (expense?.invoices || []).filter((item) => item.requiresReceipt && !item.receiptUrl); }
-function canDownloadDocuments(expense) { return Boolean(expense); }
+function canDownloadDocuments(expense) { return Boolean(expense) && canLegal('download'); }
 function dicolHeaderStyle(cell) { cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF006B3F'}}; cell.font={name:'Arial',size:9,bold:true,color:{argb:'FFFFFFFF'}}; cell.alignment={horizontal:'center',vertical:'center',wrapText:true}; cell.border={top:{style:'thin',color:{argb:'FF1F2937'}},left:{style:'thin',color:{argb:'FF1F2937'}},bottom:{style:'thin',color:{argb:'FF1F2937'}},right:{style:'thin',color:{argb:'FF1F2937'}}}; }
 function loadLibrary(src) { return new Promise((resolve,reject)=>{ const script=document.createElement('script'); script.src=src; script.onload=resolve; script.onerror=()=>reject(new Error(`No se pudo cargar ${src}`)); document.head.appendChild(script); }); }
 async function ensureLibrary(globalName, fallbackUrl) { if (window[globalName]) return true; try { await loadLibrary(fallbackUrl); } catch (error) { console.error(error); } return Boolean(window[globalName]); }
