@@ -18,7 +18,9 @@ service cloud.firestore {
     function isAdmin() {
       return activeUser()
         && get(userPath(request.auth.uid)).data.role in [
-          'admin', 'ADMIN', 'administrador', 'administrador general'
+          'admin', 'ADMIN', 'Admin', 'administrador', 'Administrador',
+          'ADMINISTRADOR', 'administrador general', 'Administrador General',
+          'ADMINISTRADOR GENERAL'
         ];
     }
 
