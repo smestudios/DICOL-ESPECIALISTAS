@@ -234,7 +234,7 @@ $("#workbookInput").onchange = async (event) => {
 };
 
 (window.dicolAuthReady || Promise.resolve()).then(async (session) => {
-  if (session?.profile?.role !== "admin") { window.location.replace("rebates.html"); return; }
+  if (!session?.actionPermissions?.dataUpdate?.import) { window.location.replace("rebates.html"); return; }
   const data = await api("getData");
   existingPartners = data.partners || [];
 });
