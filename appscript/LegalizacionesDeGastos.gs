@@ -103,30 +103,32 @@ function setupLegalizaciones() {
 
 function lgDispatch_(action, data, id, session) {
   switch (action) {
-    case 'getVersion':
-      return { version: LG.VERSION, storage: 'Lark Base' };
+    case 'getVersion': return {version:LG.VERSION,storage:'Lark Base'};
     case 'testLark':
+      if(session.role!=='admin')throw new Error('Sólo ADMIN puede probar la conexión con Lark.');
       return lgTestConnection_();
     case 'listExpenses':
+      lgRequirePermission_(session,'legalizations','view');
       return lgListExpenses_(session);
-    case 'saveExpense':
-      return lgWithLock_(function() { return lgSaveExpense_(session, data); });
-    case 'saveInvoice':
-      return lgWithLock_(function() { return lgSaveInvoice_(session, data); });
+    case 'saveExpense': return lgWithLock_(function(){return lgSaveExpense_(session,data);});
+    case 'saveInvoice': return lgWithLock_(function(){return lgSaveInvoice_(session,data);});
     case 'uploadSupport':
-      return lgWithLock_(function() { return lgUploadSupport_(session, data); });
+      lgRequirePermission_(session,'legalizations','attachments');
+      return lgWithLock_(function(){return lgUploadSupport_(session,data);});
     case 'downloadSupport':
-      return lgDownloadSupport_(session, data);
+      lgRequirePermission_(session,'legalizations','download');
+      return lgDownloadSupport_(session,data);
     case 'attachReceipt':
-      return lgWithLock_(function() { return lgAttachDocument_(session, data, 'Recibo_firmado'); });
     case 'attachRut':
-      return lgWithLock_(function() { return lgAttachDocument_(session, data, 'RUT_proveedor'); });
+      lgRequirePermission_(session,'legalizations','attachments');
+      return lgWithLock_(function(){return lgAttachDocument_(session,data,action==='attachReceipt'?'Recibo_firmado':'RUT_proveedor');});
     case 'deleteInvoice':
-      return lgWithLock_(function() { return lgDeleteInvoice_(session, data); });
+      lgRequirePermission_(session,'legalizations','deleteInvoices');
+      return lgWithLock_(function(){return lgDeleteInvoice_(session,data);});
     case 'deleteExpense':
-      return lgWithLock_(function() { return lgDeleteExpense_(session, id); });
-    default:
-      throw new Error('Acción no permitida por el backend Lark: ' + (action || '(vacía)') + '.');
+      lgRequirePermission_(session,'legalizations','delete');
+      return lgWithLock_(function(){return lgDeleteExpense_(session,id);});
+    default: throw new Error('Acción no permitida por el backend Lark: '+(action||'(vacía)')+'.');
   }
 }
 
@@ -191,24 +193,31 @@ function lgFirebaseSession_(idToken) {
   var rawRole = String(profile.role || profile.rol || '').trim().toLowerCase();
   var role = '';
   if (['admin', 'administrador', 'administrador general'].indexOf(rawRole) >= 0) role = 'admin';
-  if (['especialista', 'specialist', 'especialista de zona'].indexOf(rawRole) >= 0) role = 'specialist';
-  if (!role) throw new Error('El rol de Firestore no está autorizado para Legalizaciones de Gastos.');
-
+  else if (['especialista', 'specialist', 'especialista de zona'].indexOf(rawRole) >= 0) role = 'specialist';
+  else if (String(profile.accessProfileId || '').trim()) role = 'staff';
+  if (!role) throw new Error('La cuenta no tiene un rol o perfil de acceso autorizado para Legalizaciones de Gastos.');
   var specialistId = lgFirstValue_([
     profile.specialistId, profile.specialist_id, profile.especialistaId,
     profile.especialista_id, profile.Especialista_ID, profile.idEspecialista
   ]);
-  if (role === 'specialist' && !specialistId) {
-    throw new Error('El perfil ESPECIALISTA no tiene specialistId en Firestore. Debe coincidir con el ID del especialista en DICOL.');
+  if (role === 'specialist' && !specialistId) throw new Error('El perfil ESPECIALISTA no tiene specialistId en Firestore.');
+  var accessProfile = {};
+  var accessProfileId = String(profile.accessProfileId || '').trim();
+  if (accessProfileId) {
+    var accessUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+      '/databases/(default)/documents/accessProfiles/' + encodeURIComponent(accessProfileId);
+    var accessResponse = UrlFetchApp.fetch(accessUrl, { method:'get', headers:{Authorization:'Bearer '+idToken}, muteHttpExceptions:true });
+    if (accessResponse.getResponseCode() !== 200) throw new Error('No fue posible leer el perfil de permisos asignado en Firestore.');
+    accessProfile = lgDecodeFirestoreMap_(lgParseJson_(accessResponse.getContentText(), 'Perfil de permisos').fields || {});
+    if (accessProfile.active !== true) throw new Error('El perfil de permisos está inactivo.');
   }
-
   return {
-    uid: String(firebaseUser.localId),
-    idToken: String(idToken),
-    email: String(firebaseUser.email || ''),
-    role: role,
-    specialistId: specialistId,
-    displayName: String(profile.displayName || profile.nombre || profile.name || firebaseUser.displayName || firebaseUser.email || '')
+    uid:String(firebaseUser.localId), idToken:String(idToken), email:String(firebaseUser.email || ''),
+    role:role, specialistId:specialistId,
+    permissions:lgPermissions_(role, accessProfile.permissions, accessProfile.windows || {}),
+    accessProfileId:accessProfileId,
+    accessProfileName:String(accessProfile.name || profile.accessProfileName || ''),
+    displayName:String(profile.displayName || profile.nombre || profile.name || firebaseUser.displayName || firebaseUser.email || '')
   };
 }
 
@@ -240,6 +249,25 @@ function lgFirstValue_(values) {
     }
   }
   return '';
+}
+
+function lgPermissions_(role, source, windows) {
+  var result={legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false}};
+  if(role==='admin'){Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=true;});return result;}
+  if(source && source.legalizations){
+    Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=source.legalizations[k]===true;});
+  }else if(role==='specialist' && (!windows || windows.legalizations!==false)){
+    result.legalizations={view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false};
+  }else if(windows && windows.legalizations===true){result.legalizations.view=true;}
+  if(Object.keys(result.legalizations).some(function(k){return k!=='view'&&result.legalizations[k];}))result.legalizations.view=true;
+  if(result.legalizations.manageAll)result.legalizations.viewAll=true;
+  return result;
+}
+function lgHasPermission_(session,moduleName,action){
+  return !!(session && (session.role==='admin' || (session.permissions && session.permissions[moduleName] && session.permissions[moduleName][action]===true)));
+}
+function lgRequirePermission_(session,moduleName,action){
+  if(!lgHasPermission_(session,moduleName,action))throw new Error('Tu perfil no tiene permiso para «'+action+'» en '+moduleName+'.');
 }
 
 /* -------------------------------------------------------------------------- */
@@ -407,13 +435,14 @@ function lgDeleteRecord_(tableId, recordId) {
   lgLarkApi_('delete', lgTablePath_(tableId, '/records/' + encodeURIComponent(recordId)));
 }
 
-function lgAuthorizeExpense_(session, expenseRecord) {
-  if (!expenseRecord) throw new Error('La salida solicitada no existe en Lark Base.');
-  if (session.role === 'admin') return;
-  var ownerId = String((expenseRecord.fields || {}).Especialista_ID || '');
-  if (!ownerId || ownerId !== session.specialistId) {
-    throw new Error('No tienes permiso para consultar o modificar esta salida.');
-  }
+function lgAuthorizeExpense_(session, expenseRecord, accessMode) {
+  if(!expenseRecord)throw new Error('La salida solicitada no existe en Lark Base.');
+  if(session.role==='admin')return;
+  var ownerId=String((expenseRecord.fields||{}).Especialista_ID||'');
+  if(ownerId && ownerId===session.specialistId)return;
+  var p=session.permissions&&session.permissions.legalizations||{};
+  var allowed=accessMode==='view'?(p.viewAll===true||p.manageAll===true):p.manageAll===true;
+  if(!allowed)throw new Error('No tienes permiso para consultar o modificar esta salida.');
 }
 
 function lgDateToMilliseconds_(value) {
@@ -524,7 +553,7 @@ function lgNextLegalizationNumber_() {
 }
 
 function lgMasterSpecialist_(specialistId, session) {
-  if (session.role !== 'admin') throw new Error('Sólo ADMIN puede asignar una salida a otro especialista.');
+  if(!lgHasPermission_(session,'legalizations','manageAll'))throw new Error('Tu perfil no puede asignar salidas a otro especialista.');
   if (!specialistId) throw new Error('Selecciona el especialista responsable de esta salida.');
 
   var url = PropertiesService.getScriptProperties().getProperty('DICOL_MASTER_APPS_SCRIPT_URL') ||
@@ -554,23 +583,33 @@ function lgMasterSpecialist_(specialistId, session) {
 }
 
 function lgSaveExpense_(session, data) {
-  var id = String(data.ID_Legalizacion || '').trim();
-  if (!id) throw new Error('La salida llegó sin ID_Legalizacion.');
-  var tableId = lgTableId_(LG.TABLE_LEGALIZACIONES);
-  var existing = lgFindRecord_(tableId, 'ID_Legalizacion', id);
-  if (existing) lgAuthorizeExpense_(session, existing);
-
-  var oldFields = existing ? existing.fields || {} : {};
-  var assignedSpecialist;
-  if (session.role === 'admin') {
-    var requestedSpecialistId = String(data.Especialista_ID || (existing ? oldFields.Especialista_ID : '') || '').trim();
-    assignedSpecialist = lgMasterSpecialist_(requestedSpecialistId, session);
-  } else {
-    assignedSpecialist = { id: session.specialistId, name: session.displayName };
+  var id=String(data.ID_Legalizacion||'').trim();
+  if(!id)throw new Error('La salida llegó sin ID_Legalizacion.');
+  var tableId=lgTableId_(LG.TABLE_LEGALIZACIONES);
+  var existing=lgFindRecord_(tableId,'ID_Legalizacion',id);
+  lgRequirePermission_(session,'legalizations',existing?'edit':'create');
+  if(existing)lgAuthorizeExpense_(session,existing,'manage');
+  var oldFields=existing?existing.fields||{}:{};
+  var assignedSpecialist,canManageAll=lgHasPermission_(session,'legalizations','manageAll');
+  if(session.role==='admin'||canManageAll){
+    var requestedSpecialistId=String(data.Especialista_ID||(existing?oldFields.Especialista_ID:'')||'').trim();
+    assignedSpecialist=lgMasterSpecialist_(requestedSpecialistId,session);
+  }else{
+    if(!session.specialistId)throw new Error('Esta cuenta debe estar vinculada a un especialista o tener el permiso «Gestionar salidas de cualquier responsable».');
+    assignedSpecialist={id:session.specialistId,name:session.displayName};
   }
   var specialistId = assignedSpecialist.id;
 
-  var nextNumber = existing ? String(oldFields.Numero_legalizacion || '') : lgNextLegalizationNumber_();
+  var nextNumber=existing?String(oldFields.Numero_legalizacion||''):lgNextLegalizationNumber_();
+  var nextStatus=String(data.Estado||(existing?oldFields.Estado:'Pendiente'));
+  var previousStatus=String(existing?oldFields.Estado||'Pendiente':'Pendiente');
+  var validStatuses=['Pendiente','En proceso','Revisado','Denegado','Aprobado'];
+  if(validStatuses.indexOf(nextStatus)<0)throw new Error('El estado de la legalización no es válido.');
+  if(nextStatus!==previousStatus){
+    if(nextStatus==='Denegado')lgRequirePermission_(session,'legalizations','reject');
+    else if(nextStatus==='Revisado'||nextStatus==='Aprobado')lgRequirePermission_(session,'legalizations','approve');
+  }
+  if(!existing&&nextStatus!=='Pendiente')throw new Error('Una nueva salida debe iniciar en estado Pendiente.');
   var fields = {
     ID_Legalizacion: id,
     Motivo: String(data.Motivo || '').trim(),
@@ -583,7 +622,7 @@ function lgSaveExpense_(session, data) {
     Tipo: String(data.Tipo || ''),
     Anticipo: Number(data.Anticipo || 0),
     Destino: String(data.Destino || ''),
-    Estado: String(data.Estado || 'Pendiente'),
+    Estado: nextStatus,
     Observaciones: String(data.Observaciones || ''),
     Aliado: String(data.Aliado || ''),
     Aliado_ID: String(data.Aliado_ID || ''),
@@ -620,7 +659,8 @@ function lgListExpenses_(session) {
     var fields = record.fields || {};
     var id = String(fields.ID_Legalizacion || '');
     if (!id) return;
-    if (session.role !== 'admin' && String(fields.Especialista_ID || '') !== session.specialistId) return;
+    var p=session.permissions&&session.permissions.legalizations||{};
+    if(session.role!=='admin' && p.viewAll!==true && p.manageAll!==true && String(fields.Especialista_ID||'')!==session.specialistId)return;
     var invoices = byExpense[id] || [];
     invoices.sort(function(a, b) {
       return String((a.fields || {}).Fecha_factura || '').localeCompare(String((b.fields || {}).Fecha_factura || ''));
@@ -677,11 +717,11 @@ function lgSaveInvoice_(session, data) {
   var expense = lgFindRecord_(legalTable, 'ID_Legalizacion', expenseId);
   lgAuthorizeExpense_(session, expense);
 
-  var tableId = lgTableId_(LG.TABLE_GASTOS);
-  var existing = lgFindRecord_(tableId, 'ID_Gasto', invoiceId);
-  if (existing && String((existing.fields || {}).ID_Legalizacion || '') !== expenseId) {
-    throw new Error('El ID_Gasto ya está asociado a otra salida.');
-  }
+  var tableId=lgTableId_(LG.TABLE_GASTOS);
+  var existing=lgFindRecord_(tableId,'ID_Gasto',invoiceId);
+  if(existing && String((existing.fields||{}).ID_Legalizacion||'')!==expenseId)throw new Error('El ID_Gasto ya está asociado a otra salida.');
+  lgRequirePermission_(session,'legalizations',existing?'editInvoices':'createInvoices');
+  lgAuthorizeExpense_(session,expense,'manage');
 
   var allowed = [
     'ID_Gasto', 'ID_Legalizacion', 'Fecha_factura', 'CUFE', 'Concepto',
@@ -721,9 +761,8 @@ function lgUploadSupport_(session, data) {
     throw new Error('El archivo llegó incompleto. Se requiere salida, factura, identificador y contenido.');
   }
   if (['factura', 'recibo-caja', 'rut'].indexOf(kind) < 0) throw new Error('Tipo de soporte no permitido.');
-  var expense = lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES), 'ID_Legalizacion', expenseId);
-  lgAuthorizeExpense_(session, expense);
-
+  var expense=lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES),'ID_Legalizacion',expenseId);
+  lgAuthorizeExpense_(session,expense,'manage');
   var bytes;
   try { bytes = Utilities.base64Decode(String(data.base64)); }
   catch (error) { throw new Error('El archivo no llegó en un formato Base64 válido.'); }
@@ -757,9 +796,9 @@ function lgAttachDocument_(session, data, fieldName) {
   var tokenValue = String(data[fieldName] || '');
   if (!expenseId || !invoiceId || !tokenValue) throw new Error('Faltan los datos del soporte que se va a adjuntar.');
 
-  var expense = lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES), 'ID_Legalizacion', expenseId);
-  lgAuthorizeExpense_(session, expense);
-  var tableId = lgTableId_(LG.TABLE_GASTOS);
+  var expense=lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES),'ID_Legalizacion',expenseId);
+  lgAuthorizeExpense_(session,expense,'manage');
+  var tableId=lgTableId_(LG.TABLE_GASTOS);
   var invoice = lgFindRecord_(tableId, 'ID_Gasto', invoiceId);
   if (!invoice || String((invoice.fields || {}).ID_Legalizacion || '') !== expenseId) {
     throw new Error('La factura no existe o no pertenece a esta salida.');
@@ -786,11 +825,11 @@ function lgDownloadSupport_(session, data) {
   var expenseId = String(data.expenseId || '');
   var token = String(data.path || '');
   if (!expenseId || !token) throw new Error('No se indicó el soporte que se quiere descargar.');
-  var expense = lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES), 'ID_Legalizacion', expenseId);
-  lgAuthorizeExpense_(session, expense);
+  var expense=lgFindRecord_(lgTableId_(LG.TABLE_LEGALIZACIONES),'ID_Legalizacion',expenseId);
+  lgAuthorizeExpense_(session,expense,'view');
 
-  var tableId = lgTableId_(LG.TABLE_GASTOS);
-  var candidates = lgListRecords_(tableId);
+  var tableId=lgTableId_(LG.TABLE_GASTOS);
+  var candidates=lgListRecords_(tableId);
   var matched = null;
   var fieldName = '';
   candidates.some(function(record) {
