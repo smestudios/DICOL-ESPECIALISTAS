@@ -614,7 +614,7 @@ function lgSaveExpense_(session, data) {
     ID_Legalizacion: id,
     Motivo: String(data.Motivo || '').trim(),
     Fecha: data.Fecha || '',
-    Responsable: session.role === 'admin' ? assignedSpecialist.name : (session.displayName || String(data.Responsable || '')),
+    Responsable: (session.role === 'admin' || canManageAll) ? assignedSpecialist.name : (session.displayName || String(data.Responsable || '')),
     Identificacion: String(data.Identificacion || ''),
     Cargo: String(data.Cargo || ''),
     Centro_costo: String(data.Centro_costo || ''),
