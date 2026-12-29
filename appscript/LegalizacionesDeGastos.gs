@@ -588,7 +588,9 @@ function lgSaveExpense_(session, data) {
   var tableId=lgTableId_(LG.TABLE_LEGALIZACIONES);
   var existing=lgFindRecord_(tableId,'ID_Legalizacion',id);
   if(existing && !lgHasPermission_(session,'legalizations','edit')){
-    lgAuthorizeExpense_(session,existing,'manage');
+    // La aprobación/rechazo requiere que el usuario pueda consultar esta salida,
+    // pero no le concede permiso para modificar los demás campos.
+    lgAuthorizeExpense_(session,existing,'view');
     var oldStatus=String((existing.fields||{}).Estado||'Pendiente');
     var statusOnly=String(data.Estado||oldStatus);
     if(statusOnly===oldStatus)throw new Error('Tu perfil no tiene permiso para editar los datos de esta salida.');
