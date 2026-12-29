@@ -3,76 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#050805" />
-    <meta name="description" content="Portal interno de DICOL para acceder a sus herramientas administrativas." />
-    <title>DICOL | Portal administrativo</title>
+    <meta name="theme-color" content="#0b1710" />
+    <meta name="description" content="Portal interno DICOL: procesos, herramientas y gestión por perfiles." />
+    <title>DICOL | Centro de trabajo</title>
     <link rel="stylesheet" href="assets/styles/site.css" />
     <link rel="stylesheet" href="assets/styles/app-shell.css" />
     <script type="module" src="assets/scripts/auth/auth-guard.js"></script>
   </head>
-  <body>
-    <header class="navbar" aria-label="Navegación principal">
-      <a class="logo" href="#inicio" aria-label="Ir al inicio de DICOL">
-        <img src="assets/images/dicol-logo.webp" alt="Logo DICOL" />
-        <span>DICOL</span>
-      </a>
-      <nav aria-label="Accesos del portal">
-        <ul class="nav-links">
-          <li><a href="#herramientas">Herramientas</a></li>
-          <li><a href="#contacto">Contacto</a></li>
-        </ul>
-      </nav>
-      <button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button>
+  <body class="dicol-home-body">
+    <header class="navbar" aria-label="Barra superior del portal">
+      <div class="nav-actions">
+        <button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button>
+      </div>
     </header>
 
-    <main>
-      <section class="hero hero--portal" id="inicio" aria-labelledby="portal-title">
-        <div class="hero-content">
-          <p class="eyebrow">Portal interno</p>
-          <h1 id="portal-title">Portal administrativo DICOL</h1>
-          <p class="hero-summary">Accede a las herramientas de gestión y seguimiento de DICOL.</p>
-          <a class="btn-primary" href="#herramientas">Ver herramientas</a>
+    <main class="dicol-home">
+      <section class="dicol-home-welcome" aria-labelledby="homeGreeting">
+        <div class="dicol-home-welcome__copy">
+          <span class="dicol-home-eyebrow">DICOL · CENTRO DE TRABAJO</span>
+          <h1 id="homeGreeting">Hola</h1>
+          <p id="homeWelcomeCopy">Accede a los procesos y herramientas disponibles para tu perfil.</p>
+        </div>
+        <div class="dicol-home-profile">
+          <small>PERFIL ACTIVO</small>
+          <strong id="homeAccessProfile">Cargando perfil…</strong>
+          <span>Sesión verificada</span>
         </div>
       </section>
 
-      <section class="tools" id="herramientas" aria-labelledby="tools-title">
-        <div class="tools__heading">
-          <p class="eyebrow">Herramientas</p>
-          <h2 id="tools-title">Herramientas disponibles</h2>
+      <section class="dicol-home-metrics" aria-label="Resumen de accesos">
+        <article class="dicol-home-metric">
+          <span class="dicol-home-metric__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          <div><strong id="homeModuleNumber">—</strong><small id="homeModuleCaption">módulos habilitados</small></div>
+        </article>
+        <article class="dicol-home-metric">
+          <span class="dicol-home-metric__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.7-3 8-7 10-4-2-7-5.3-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div><strong>Acceso habilitado</strong><small>Las opciones visibles corresponden a los permisos de tu perfil.</small></div>
+        </article>
+      </section>
+
+      <section aria-labelledby="homeModulesTitle">
+        <div class="dicol-home-section-heading">
+          <div>
+            <span class="dicol-home-eyebrow">TUS HERRAMIENTAS</span>
+            <h2 id="homeModulesTitle">Procesos y módulos</h2>
+          </div>
+          <p>Selecciona un módulo para ingresar a sus funciones y consultar la información correspondiente.</p>
         </div>
-        <div class="tool-grid">
-          <article class="tool-card" data-module="legalizations">
-            <span class="tool-card__number" aria-hidden="true">01</span>
-            <h3>Legalización de gastos</h3>
-            <a class="tool-card__link" href="legalizacion-gastos.html">Abrir módulo <span aria-hidden="true">→</span></a>
-          </article>
-          <article class="tool-card">
-            <span class="tool-card__number" aria-hidden="true">02</span>
-            <h3>Solicitud de viáticos</h3>
-            <a class="tool-card__link" href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Descargar formato <span aria-hidden="true">↓</span></a>
-          </article>
-          <article class="tool-card tool-card--accent" data-module="rebates">
-            <span class="tool-card__number" aria-hidden="true">03</span>
-            <h3>Gestión de rebates</h3>
-            <a class="tool-card__link" href="rebates.html">Abrir módulo <span aria-hidden="true">→</span></a>
-          </article>
+        <div class="dicol-home-grid" id="homeModuleGrid" aria-live="polite">
+          <div class="dicol-home-empty">Cargando tus módulos…</div>
         </div>
+      </section>
+
+      <section class="dicol-home-resources" aria-label="Recursos">
+        <div>
+          <strong>Formatos y recursos</strong>
+          <p>Documentos de apoyo para los procesos habilitados en el portal.</p>
+        </div>
+        <a href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Descargar solicitud de viáticos ↗</a>
       </section>
     </main>
 
-    <footer id="contacto">
-      <div class="footer-grid">
-        <div>
-          <div class="footer-logo">DICOL <span>ADMIN</span></div>
-          <p>Portal interno de Drone Innovation COL.</p>
-        </div>
-        <div>
-          <h2>Accesos</h2>
-          <p><a data-module="legalizations" href="legalizacion-gastos.html">Legalización de gastos</a><br /><a href="assets/templates/SOLICITUD%20DE%20%20VIATICOS.XLSX" download>Solicitud de viáticos</a><br /><a data-module="rebates" href="rebates.html">Gestión de rebates</a></p>
-        </div>
-      </div>
-      <div class="copyright">© 2026 DICOL. Todos los derechos reservados.</div>
-    </footer>
     <script type="module" src="assets/scripts/auth/logout.js"></script>
     <script type="module" src="assets/scripts/auth/app-shell.js"></script>
   </body>
