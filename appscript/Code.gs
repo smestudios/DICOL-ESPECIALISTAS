@@ -114,7 +114,9 @@ function dispatch_(request) {
   let result;
   switch(request.action){
     case "getData":
-      requirePermission_(session,"rebates","view");
+      if(!hasPermission_(session,"rebates","view")&&!hasPermission_(session,"legalizations","view")){
+        throw new Error("Tu perfil no tiene permiso para consultar el directorio DICOL.");
+      }
       return getData_(session);
     case "saveSpecialist":
       requirePermission_(session,"rebates","manageSpecialists");
@@ -206,17 +208,22 @@ function decodeFirestoreValue_(v){
 }
 function rebatePermissions_(role,source,windows){
   const p={
+    legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false},
     rebates:{view:false,managePartners:false,manageGoals:false,manageEvaluations:false,applyCredits:false,manageSpecialists:false,viewAll:false,manageAll:false},
     dataUpdate:{view:false,import:false}
   };
   if(role==="admin"){
-    Object.keys(p.rebates).forEach(k=>p.rebates[k]=true);p.dataUpdate={view:true,import:true};return p;
+    Object.keys(p.legalizations).forEach(k=>p.legalizations[k]=true);
+    Object.keys(p.rebates).forEach(k=>p.rebates[k]=true);
+    p.dataUpdate={view:true,import:true};return p;
   }
   if(source&&typeof source==="object"){
     Object.keys(p).forEach(m=>Object.keys(p[m]).forEach(a=>p[m][a]=source[m]?.[a]===true));
   }else if(role==="specialist"){
+    p.legalizations={view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false};
     p.rebates={view:true,managePartners:true,manageGoals:true,manageEvaluations:true,applyCredits:true,manageSpecialists:false,viewAll:false,manageAll:false};
   }else{
+    if(windows.legalizations===true)p.legalizations.view=true;
     if(windows.rebates===true)p.rebates.view=true;
     if(windows.dataUpdate===true)p.dataUpdate.view=true;
   }
@@ -269,7 +276,9 @@ function saveParametersAuthorized_(items, session) {
 function getData_(session) {
   const allSpecialists=rows_(SHEET_NAMES.specialists).filter(row=>row.activo!=="false");
   const allPartners=rows_(SHEET_NAMES.partners).filter(row=>row.activo!=="false");
-  const canViewAll=session.role==="admin"||hasPermission_(session,"rebates","viewAll")||hasPermission_(session,"rebates","manageAll");
+  const canViewAll=session.role==="admin"||
+    hasPermission_(session,"rebates","viewAll")||hasPermission_(session,"rebates","manageAll")||
+    hasPermission_(session,"legalizations","viewAll")||hasPermission_(session,"legalizations","manageAll");
   const specialists=canViewAll?allSpecialists:allSpecialists.filter(row=>row.id===session.specialistId);
   const partners=canViewAll?allPartners:allPartners.filter(row=>row.especialista_id===session.specialistId);
   const partnerIds = partners.reduce((all, partner) => ((all[partner.id] = true), all), {});
