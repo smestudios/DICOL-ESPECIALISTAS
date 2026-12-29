@@ -226,7 +226,8 @@ function showExpenseModal(id = null) {
   elements.expenseForm.querySelectorAll('input,textarea,select').forEach(control=>{
     if(control.id==='expenseStatus'){control.disabled=false;return;}
     if(reviewOnly)control.disabled=true;
-    else if(control.id!=='expenseSpecialist')control.disabled=false;
+    else if(control.id==='expenseSpecialist')control.disabled=!admin||!state.specialists.length;
+    else control.disabled=false;
   });
   const saveButton=$('[data-action="save-expense"]');
   if(saveButton)saveButton.textContent=reviewOnly?'Guardar decisión':'Guardar salida';
