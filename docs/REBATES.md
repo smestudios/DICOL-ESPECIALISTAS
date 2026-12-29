@@ -93,3 +93,14 @@ Si un aliado-periodo está repetido en el Excel, la vista conserva la última fi
 - Al guardar una evaluación, metas o aliados, el servidor devuelve la cartera consistente en esa misma respuesta. El navegador ya no envía una segunda solicitud completa de lectura después de cada cambio.
 - Las seis metas trimestrales se escriben en bloque. Esto reduce de forma importante las llamadas a Google Sheets y evita que el tiempo de guardado crezca innecesariamente por cada meta.
 - Google Sheets sigue siendo la fuente oficial y el servidor recalcula el cumplimiento, la categoría y los créditos. No cierre ni recargue la página hasta que aparezca el mensaje **“Cambios sincronizados con Google Sheets”**.
+
+
+## Permisos operativos por perfil
+
+Además de los roles ADMIN y ESPECIALISTA, el portal acepta cuentas base staff para Gerencia y Administrativo. El perfil se consulta en Firestore; la API de Rebates acepta las operaciones según permissions.rebates y la importación según permissions.dataUpdate.import. El alcance global se separa de la acción: viewAll permite consulta global y manageAll permite gestionar registros de otras carteras; la operación requiere además el permiso correspondiente.
+
+Las cuentas staff se crean con:
+
+    python tools/manage_users.py upsert --email usuario@dicol.com --name "Nombre del usuario" --role staff --password "CONTRASENA-TEMPORAL"
+
+Luego ADMIN crea y asigna el perfil desde **Perfiles y permisos**. El rol staff no concede permisos por defecto. Los cambios de permisos se comprueban en el servidor en cada solicitud a Apps Script.
