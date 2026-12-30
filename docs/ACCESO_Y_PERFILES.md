@@ -112,6 +112,7 @@ Para agregar una nueva opción o módulo en el futuro:
 | --- | --- | --- |
 | `assets/scripts/auth/permission-catalog.js` | Catálogo central de módulos y acciones. | Repositorio / hosting |
 | `assets/scripts/auth/auth-guard.js` | Lee la cuenta, calcula permisos efectivos y protege rutas. | Repositorio / hosting |
+| `assets/scripts/auth/app-shell.js` | Presenta las opciones del menú según los permisos de la sesión. | Repositorio / hosting |
 | `perfiles.html` | Pantalla de administración. | Repositorio / hosting |
 | `assets/scripts/modules/perfiles.js` | Crea roles, asigna cuentas y guarda excepciones individuales. | Repositorio / hosting |
 | `assets/styles/perfiles.css` | Estilos de roles y excepciones. | Repositorio / hosting |
