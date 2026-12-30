@@ -19,7 +19,7 @@ const SHEET_NAMES = {
   rebateCredits: "RebateCreditos",
   auditLog: "AuditLog",
 };
-const API_VERSION = "1.3";
+const API_VERSION = "1.4";
 const NUMERIC_COLUMNS = new Set(["resultado_ventas", "rebate_calculado", "rebate_aplicado", "diferencia", "sales", "demos", "parts", "pilots", "information", "demos_pequenas", "demos_grandes", "certificados_dji", "monto_equipos", "monto_refacciones", "cartas_firmadas", "meta", "rebate_pct", "equipos_ganados", "equipos_aplicados", "saldo_equipos", "cantidad", "valor"]);
 const BOOLEAN_COLUMNS = new Set(["activo", "certificacion_dji_obligatoria"]);
 const DATE_COLUMNS = new Set(["creado_en", "actualizado_en", "timestamp"]);
