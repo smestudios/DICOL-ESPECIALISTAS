@@ -428,7 +428,9 @@ async function assignRole(event) {
 
   const previousRoleId = currentRoleId(user);
   const roleChanged = previousRoleId !== role.id;
-  const permissionOverrides = roleChanged ? {} : collectOverrides(user.permissionOverrides || {});
+  // Si se cambia de rol, se descartan excepciones heredadas del anterior,
+  // pero sí se guardan las excepciones nuevas marcadas en esta misma pantalla.
+  const permissionOverrides = collectOverrides(roleChanged ? {} : (user.permissionOverrides || {}));
   $("#assignProfileButton").disabled = true;
 
   try {
