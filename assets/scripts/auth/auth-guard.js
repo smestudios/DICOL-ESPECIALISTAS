@@ -1,73 +1,157 @@
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 import { auth, db } from "./firebase-client.js";
-const target=window.location.pathname.split("/").pop()||"index.html";
-let redirecting=false,resolveAuth,rejectAuth;
-const DEFAULTS={
- legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false},
- rebates:{view:false,managePartners:false,manageGoals:false,manageEvaluations:false,applyCredits:false,manageSpecialists:false,viewAll:false,manageAll:false},
- dataUpdate:{view:false,import:false}
-};
-const PAGE_MODULES={"index.html":"home","legalizacion-gastos.html":"legalizations","rebates.html":"rebates","actualizacion.html":"dataUpdate"};
-window.dicolAuthReady=new Promise((resolve,reject)=>{resolveAuth=resolve;rejectAuth=reject;});
-const norm=v=>String(v||"").trim().toLowerCase();
-const isAdmin=p=>["admin","administrador","administrador general"].includes(norm(p.role||p.rol));
-function clone(v){return JSON.parse(JSON.stringify(v));}
-function legacySpecialist(){return {
- legalizations:{view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false},
- rebates:{view:true,managePartners:true,manageGoals:true,manageEvaluations:true,applyCredits:true,manageSpecialists:false,viewAll:false,manageAll:false},
- dataUpdate:{view:false,import:false}
-};}
-function normalizePermissions(source,windows,admin,specialist){
- if(admin){const p=clone(DEFAULTS);Object.keys(p).forEach(m=>Object.keys(p[m]).forEach(a=>p[m][a]=true));return p;}
- let p=clone(DEFAULTS);
- if(source&&typeof source==="object"){
-  Object.keys(p).forEach(m=>Object.keys(p[m]).forEach(a=>p[m][a]=source[m]?.[a]===true));
- }else if(specialist){
-  p=legacySpecialist();
-  if(windows?.legalizations===false)Object.keys(p.legalizations).forEach(a=>p.legalizations[a]=false);
-  if(windows?.rebates===false)Object.keys(p.rebates).forEach(a=>p.rebates[a]=false);
- }else{
-  if(windows?.legalizations===true)p.legalizations.view=true;
-  if(windows?.rebates===true)p.rebates.view=true;
-  if(windows?.dataUpdate===true)p.dataUpdate.view=true;
- }
- Object.keys(p).forEach(m=>{
-  if(Object.keys(p[m]).some(a=>a!=="view"&&p[m][a]))p[m].view=true;
-  if(p[m].manageAll)p[m].viewAll=true;
- });
- return p;
+import { PERMISSION_CATALOG, emptyPermissionMap, legacySpecialistPermissions, normalizePermissionMaps } from "./permission-catalog.js";
+
+const target = window.location.pathname.split("/").pop() || "index.html";
+let redirecting = false, resolveAuth, rejectAuth;
+const PAGE_MODULES = Object.fromEntries(
+  PERMISSION_CATALOG.flatMap(module => module.pages.map(page => [page, module.id]))
+);
+window.dicolAuthReady = new Promise((resolve, reject) => {
+  resolveAuth = resolve;
+  rejectAuth = reject;
+});
+
+const norm = value => String(value || "").trim().toLowerCase();
+const isAdmin = profile => ["admin", "administrador", "administrador general"].includes(norm(profile.role || profile.rol));
+const roleIdOf = profile => String(profile.accessRoleId || profile.accessProfileId || "").trim();
+
+function fullPermissions() {
+  const permissions = emptyPermissionMap();
+  Object.keys(permissions).forEach(module => {
+    Object.keys(permissions[module]).forEach(action => { permissions[module][action] = true; });
+  });
+  return permissions;
 }
-function redirectToLogin(){if(redirecting)return;redirecting=true;sessionStorage.setItem("dicol_login_target",target);window.location.replace("login.html?redirect="+encodeURIComponent(target));}
-function redirectForAccess(){if(redirecting)return;redirecting=true;sessionStorage.setItem("dicol_access_notice","Tu perfil no tiene permiso para abrir esta ventana.");window.location.replace("index.html");}
-async function loadAccessProfile(profile){
- const admin=isAdmin(profile),role=norm(profile.role||profile.rol),specialist=["specialist","especialista","especialista de zona"].includes(role);
- if(admin){const p=normalizePermissions(null,{},true,false);return{id:"system-admin",name:"Administrador",system:true,permissions:p};}
- const id=String(profile.accessProfileId||"").trim();
- if(!id||id==="legacy-specialist"){const p=normalizePermissions(null,{},false,specialist);return{id:specialist?"legacy-specialist":"no-access-profile",name:specialist?"Especialista (perfil predeterminado)":"Sin perfil asignado",system:true,permissions:p};}
- const snap=await getDoc(doc(db,"accessProfiles",id));if(!snap.exists())throw new Error("El perfil de acceso asignado ya no existe. Contacta al administrador.");
- const d=snap.data();if(d.active!==true)throw new Error("El perfil de acceso asignado está inactivo. Contacta al administrador.");
- return{id:snap.id,name:d.name||profile.accessProfileName||"Perfil personalizado",system:false,permissions:normalizePermissions(d.permissions,d.windows||{},false,specialist)};
+
+function normalizePermissions(source, windows, admin, specialist, overrides) {
+  if (admin) return fullPermissions();
+
+  let base = {};
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    base = source;
+  } else if (specialist) {
+    base = legacySpecialistPermissions();
+    if (windows?.legalizations === false) {
+      Object.keys(base.legalizations).forEach(action => { base.legalizations[action] = false; });
+    }
+    if (windows?.rebates === false) {
+      Object.keys(base.rebates).forEach(action => { base.rebates[action] = false; });
+    }
+  } else {
+    if (windows?.legalizations === true) base.legalizations = { view: true };
+    if (windows?.rebates === true) base.rebates = { view: true };
+    if (windows?.dataUpdate === true) base.dataUpdate = { view: true };
+  }
+  return normalizePermissionMaps(base, overrides);
 }
-function canAccessPage(profile,actionPermissions){
- if(target==="perfiles.html")return isAdmin(profile);
- const module=PAGE_MODULES[target];if(!module||module==="home")return true;
- return actionPermissions[module]?.view===true;
+
+function redirectToLogin() {
+  if (redirecting) return;
+  redirecting = true;
+  sessionStorage.setItem("dicol_login_target", target);
+  window.location.replace("login.html?redirect=" + encodeURIComponent(target));
 }
-onAuthStateChanged(auth,async user=>{
- if(!user){rejectAuth(new Error("AUTH_REQUIRED"));redirectToLogin();return;}
- try{
-  const snap=await getDoc(doc(db,"users",user.uid));if(!snap.exists())throw new Error("Perfil no encontrado.");
-  const profile=snap.data();if(profile.active!==true)throw new Error("Perfil no activo.");
-  const accessProfile=await loadAccessProfile(profile),actionPermissions=accessProfile.permissions;
-  if(!canAccessPage(profile,actionPermissions)){rejectAuth(Object.assign(new Error("ACCESS_DENIED"),{code:"ACCESS_DENIED"}));redirectForAccess();return;}
-  const permissions={home:true,legalizations:actionPermissions.legalizations.view===true,rebates:actionPermissions.rebates.view===true,dataUpdate:actionPermissions.dataUpdate.view===true,profileManagement:isAdmin(profile)};
-  document.documentElement.dataset.userRole=norm(profile.role||profile.rol);document.documentElement.dataset.accessProfile=accessProfile.id;
-  const session={user,profile,accessProfile,permissions,actionPermissions};
-  window.dicolCan=(module,action)=>isAdmin(profile)||actionPermissions?.[module]?.[action]===true;
-  resolveAuth(session);window.dispatchEvent(new CustomEvent("dicol-auth-ready",{detail:session}));
- }catch(error){
-  rejectAuth(error);
-  if(error?.code!=="ACCESS_DENIED"){try{await auth.signOut();}catch(_){}redirectToLogin();}
- }
+
+function redirectForAccess() {
+  if (redirecting) return;
+  redirecting = true;
+  sessionStorage.setItem("dicol_access_notice", "Tu rol no tiene permiso para abrir esta ventana.");
+  window.location.replace("index.html");
+}
+
+async function loadAccessRole(profile) {
+  const admin = isAdmin(profile);
+  const role = norm(profile.role || profile.rol);
+  const specialist = ["specialist", "especialista", "especialista de zona"].includes(role);
+  const id = roleIdOf(profile);
+
+  if (admin) {
+    return {
+      id: "system-admin",
+      name: "Administrador",
+      system: true,
+      permissions: fullPermissions(),
+      overrides: {}
+    };
+  }
+
+  let template = null;
+  if (id && id !== "legacy-specialist") {
+    const snap = await getDoc(doc(db, "accessProfiles", id));
+    if (!snap.exists()) throw new Error("El rol operativo asignado ya no existe. Contacta al administrador.");
+    template = snap.data();
+    if (template.active !== true) throw new Error("El rol operativo asignado está inactivo. Contacta al administrador.");
+  }
+
+  const basePermissions = template
+    ? normalizePermissions(template.permissions, template.windows || {}, false, specialist, {})
+    : normalizePermissions(null, {}, false, specialist, {});
+  const overrides = profile.permissionOverrides && typeof profile.permissionOverrides === "object"
+    ? profile.permissionOverrides
+    : {};
+  const permissions = normalizePermissionMaps(basePermissions, overrides);
+
+  return {
+    id: id || (specialist ? "legacy-specialist" : "no-access-role"),
+    name: template?.name || (specialist && (!id || id === "legacy-specialist") ? "Especialista (rol predeterminado)" : profile.accessRoleName || profile.accessProfileName || "Sin rol operativo"),
+    system: !template,
+    permissions,
+    basePermissions,
+    overrides
+  };
+}
+
+function canAccessPage(profile, actionPermissions) {
+  if (target === "perfiles.html") return isAdmin(profile);
+  const moduleId = PAGE_MODULES[target];
+  if (!moduleId || moduleId === "home") return true;
+  return actionPermissions[moduleId]?.view === true;
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    rejectAuth(new Error("AUTH_REQUIRED"));
+    redirectToLogin();
+    return;
+  }
+
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (!snap.exists()) throw new Error("Perfil no encontrado.");
+    const profile = snap.data();
+    if (profile.active !== true) throw new Error("Perfil no activo.");
+
+    const accessRole = await loadAccessRole(profile);
+    const actionPermissions = accessRole.permissions;
+    if (!canAccessPage(profile, actionPermissions)) {
+      rejectAuth(Object.assign(new Error("ACCESS_DENIED"), { code: "ACCESS_DENIED" }));
+      redirectForAccess();
+      return;
+    }
+
+    const permissions = {
+      home: true,
+      legalizations: actionPermissions.legalizations?.view === true,
+      rebates: actionPermissions.rebates?.view === true,
+      dataUpdate: actionPermissions.dataUpdate?.view === true,
+      profileManagement: isAdmin(profile)
+    };
+    document.documentElement.dataset.userRole = norm(profile.role || profile.rol);
+    document.documentElement.dataset.accessRole = accessRole.id;
+
+    const session = { user, profile, accessRole, permissions, actionPermissions };
+    window.dicolCan = (module, action) =>
+      isAdmin(profile) || actionPermissions?.[module]?.[action] === true;
+
+    resolveAuth(session);
+    window.dispatchEvent(new CustomEvent("dicol-auth-ready", { detail: session }));
+  } catch (error) {
+    rejectAuth(error);
+    if (error?.code !== "ACCESS_DENIED") {
+      try { await auth.signOut(); } catch (_) {}
+      redirectToLogin();
+    }
+  }
 });
