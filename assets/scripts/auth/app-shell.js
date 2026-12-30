@@ -81,26 +81,20 @@ function renderSidebar(session) {
   const accessName = roleLabel(profile, accessProfile);
   const current = window.location.pathname.split("/").pop() || "index.html";
 
+  const groupMap = new Map();
+  MODULES.forEach(module => {
+    if (!groupMap.has(module.group)) groupMap.set(module.group, []);
+    groupMap.get(module.group).push(module);
+  });
+  if (!groupMap.has("ADMINISTRACIÓN")) groupMap.set("ADMINISTRACIÓN", []);
+  groupMap.get("ADMINISTRACIÓN").push(PROFILE_MANAGEMENT_ITEM);
+
   const groups = [
     {
       label: "GENERAL",
       items: [{ key: "home", label: "Inicio", href: "index.html", icon: ICONS.home }]
     },
-    {
-      label: "PROCESOS",
-      items: [{ key: "legalizations", label: "Legalización de gastos", href: "legalizacion-gastos.html", icon: ICONS.legalizations }]
-    },
-    {
-      label: "COMERCIAL",
-      items: [{ key: "rebates", label: "Gestión de rebates", href: "rebates.html", icon: ICONS.rebates }]
-    },
-    {
-      label: "ADMINISTRACIÓN",
-      items: [
-        { key: "dataUpdate", label: "Actualización de datos", href: "actualizacion.html", icon: ICONS.dataUpdate },
-        { key: "profileManagement", label: "Roles y permisos", href: "perfiles.html", icon: ICONS.profileManagement }
-      ]
-    }
+    ...Array.from(groupMap.entries()).map(([label, items]) => ({ label, items }))
   ];
 
   const nav = groups.map((group) => {
