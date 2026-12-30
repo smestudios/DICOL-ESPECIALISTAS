@@ -318,10 +318,13 @@ function rebatePermissions_(role, source, windows, overrides) {
   merge(overrides);
   Object.keys(permissions).forEach(moduleName => {
     const actions = permissions[moduleName];
-    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)) {
+    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)
+        && overrides?.[moduleName]?.view !== false) {
       actions.view = true;
     }
-    if (actions.manageAll === true) actions.viewAll = true;
+    if (actions.manageAll === true && overrides?.[moduleName]?.viewAll !== false) {
+      actions.viewAll = true;
+    }
   });
   return permissions;
 }
@@ -371,8 +374,8 @@ function getData_(session) {
   const allSpecialists=rows_(SHEET_NAMES.specialists).filter(row=>row.activo!=="false");
   const allPartners=rows_(SHEET_NAMES.partners).filter(row=>row.activo!=="false");
   const canViewAll=session.role==="admin"||
-    hasPermission_(session,"rebates","viewAll")||hasPermission_(session,"rebates","manageAll")||
-    hasPermission_(session,"legalizations","viewAll")||hasPermission_(session,"legalizations","manageAll")||
+    hasPermission_(session,"rebates","viewAll")||
+    hasPermission_(session,"legalizations","viewAll")||
     hasPermission_(session,"dataUpdate","view")||hasPermission_(session,"dataUpdate","import");
   const specialists=canViewAll?allSpecialists:allSpecialists.filter(row=>row.id===session.specialistId);
   const partners=canViewAll?allPartners:allPartners.filter(row=>row.especialista_id===session.specialistId);
