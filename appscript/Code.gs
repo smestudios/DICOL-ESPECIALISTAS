@@ -318,11 +318,15 @@ function rebatePermissions_(role, source, windows, overrides) {
   merge(overrides);
   Object.keys(permissions).forEach(moduleName => {
     const actions = permissions[moduleName];
-    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)
-        && overrides?.[moduleName]?.view !== false) {
+    if (overrides && overrides[moduleName] && overrides[moduleName].view === false) {
+      Object.keys(actions).forEach(action => { if (action !== "view") actions[action] = false; });
+      actions.view = false;
+      return;
+    }
+    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)) {
       actions.view = true;
     }
-    if (actions.manageAll === true && overrides?.[moduleName]?.viewAll !== false) {
+    if (actions.manageAll === true && !(overrides && overrides[moduleName] && overrides[moduleName].viewAll === false)) {
       actions.viewAll = true;
     }
   });
