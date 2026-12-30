@@ -133,6 +133,9 @@ function canManageExpense(expense) {
   const specialistId=p.specialistId||p.specialist_id||p.especialistaId||p.especialista_id||p.Especialista_ID||p.idEspecialista||'';
   return Boolean(specialistId&&expense?.specialistId===specialistId);
 }
+function canViewExpense(expense) {
+  return canLegal('viewAll') || canManageExpense(expense);
+}
 function applyPermissionsUi() {
   const hide=(selector,allowed)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!allowed;});
   const profile=state.session?.profile||{};
@@ -200,9 +203,10 @@ async function verifySavedExpense(id) {
 function profileName() { return state.session?.profile?.displayName || state.session?.user?.displayName || state.session?.user?.email || ''; }
 function showExpenseModal(id = null) {
   const item=state.expenses.find(expense=>expense.id===id);
-  const reviewOnly=Boolean(item)&&!canLegal('edit');
-  if(id&&!canManageExpense(item))return status('No tienes permiso para gestionar esta salida.',true);
-  if(id&&!canLegal('edit')&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil no tiene permiso para editar o revisar salidas.',true);
+  const reviewOnly=Boolean(item)&&(!canManageExpense(item)||!canLegal('edit'));
+  if(id&&!canViewExpense(item))return status('No tienes permiso para consultar esta salida.',true);
+  if(id&&!canManageExpense(item)&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil puede consultar esta salida, pero no tiene permiso para revisarla.',true);
+  if(id&&reviewOnly&&!canLegal('approve')&&!canLegal('reject'))return status('Tu perfil no tiene permiso para editar o revisar salidas.',true);
   if(!id&&!canLegal('create'))return status('Tu perfil no tiene permiso para crear salidas.',true);
   if(!id&&!canLegal('manageAll')&&!((state.session?.profile?.specialistId)||(state.session?.profile?.specialist_id)||(state.session?.profile?.especialistaId)||(state.session?.profile?.especialista_id)||(state.session?.profile?.Especialista_ID)||(state.session?.profile?.idEspecialista)))return status('Para crear salidas debes estar vinculado a un especialista o tener permiso de gestión global.',true);
   state.editingId=id;
@@ -244,7 +248,8 @@ function showExpenseModal(id = null) {
   openModal(elements.expenseModal);
 }
 async function saveExpense() {
-  const reviewOnly=Boolean(state.editingId)&&!canLegal('edit');
+  const editingExpense=state.expenses.find(expense=>expense.id===state.editingId);
+  const reviewOnly=Boolean(state.editingId)&&(!canManageExpense(editingExpense)||!canLegal('edit'));
   if(reviewOnly){
     const data={ID_Legalizacion:state.editingId,Estado:elements.expenseStatus.value};
     try{
@@ -297,8 +302,9 @@ function renderExpenseList() {
   const list=state.expenses.filter(item=>(item.number+' '+item.name+' '+item.partnerName+' '+item.owner+' '+item.destination).toLowerCase().includes(query));
   elements.expenseList.innerHTML=list.length?list.map(item=>{
     const scoped=canManageExpense(item);
+    const viewable=canViewExpense(item);
     const edit=scoped&&canLegal('edit')?'<button class="cufe-button cufe-button--secondary" data-edit="'+escapeHtml(item.id)+'">Editar</button>':'';
-    const review=scoped&&(canLegal('approve')||canLegal('reject'))?'<button class="cufe-button cufe-button--secondary" data-review="'+escapeHtml(item.id)+'">Revisar</button>':'';
+    const review=viewable&&(canLegal('approve')||canLegal('reject'))?'<button class="cufe-button cufe-button--secondary" data-review="'+escapeHtml(item.id)+'">Revisar</button>':'';
     const remove=scoped&&canLegal('delete')?'<button class="cufe-button cufe-button--danger" data-delete="'+escapeHtml(item.id)+'">Eliminar</button>':'';
     return '<article class="cufe-card"><div class="cufe-card__top"><h2>'+escapeHtml(item.name||'Salida sin motivo')+'</h2><span class="cufe-badge">'+escapeHtml(item.status)+'</span></div>'+
       '<p class="cufe-meta">'+(item.number?'No. '+escapeHtml(item.number)+'<br>':'')+'📅 '+escapeHtml(formatDate(item.date))+'<br>👤 '+escapeHtml(item.owner||'-')+'<br>🤝 '+escapeHtml(item.partnerName||'-')+'<br>📍 '+escapeHtml(item.destination||'-')+'</p>'+
