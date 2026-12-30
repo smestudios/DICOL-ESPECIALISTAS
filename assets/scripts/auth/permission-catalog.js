@@ -12,6 +12,14 @@ export const PERMISSION_CATALOG = [
     eyebrow: "FINANZAS · ADMINISTRACIÓN",
     description: "Salidas, facturas, soportes, consulta y cierre.",
     pages: ["legalizacion-gastos.html"],
+    navigation: {
+      group: "PROCESOS",
+      label: "Legalización de gastos",
+      eyebrow: "ADMINISTRACIÓN · FINANZAS",
+      description: "Registra salidas, procesa facturas, adjunta soportes y prepara los documentos de legalización.",
+      icon: "legalizations",
+      order: 10
+    },
     actions: [
       ["view", "Acceso al módulo"],
       ["create", "Crear salidas"],
@@ -34,6 +42,14 @@ export const PERMISSION_CATALOG = [
     eyebrow: "COMERCIAL",
     description: "Aliados, metas, evaluaciones, cartera y créditos.",
     pages: ["rebates.html"],
+    navigation: {
+      group: "COMERCIAL",
+      label: "Gestión de rebates",
+      eyebrow: "GESTIÓN COMERCIAL",
+      description: "Consulta el desempeño de los aliados, revisa indicadores y realiza seguimiento a los rebates.",
+      icon: "rebates",
+      order: 20
+    },
     actions: [
       ["view", "Acceso al módulo"],
       ["managePartners", "Crear, editar y archivar aliados"],
@@ -51,6 +67,14 @@ export const PERMISSION_CATALOG = [
     eyebrow: "ADMINISTRACIÓN",
     description: "Importación y actualización verificada de información trimestral.",
     pages: ["actualizacion.html"],
+    navigation: {
+      group: "ADMINISTRACIÓN",
+      label: "Actualización de datos",
+      eyebrow: "ADMINISTRACIÓN",
+      description: "Carga y valida la información trimestral de los aliados antes de actualizar los registros.",
+      icon: "dataUpdate",
+      order: 30
+    },
     actions: [
       ["view", "Acceso a la ventana"],
       ["import", "Importar y actualizar datos trimestrales"]
