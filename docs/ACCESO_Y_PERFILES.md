@@ -98,11 +98,12 @@ Este catálogo define los módulos, etiquetas, páginas protegidas y acciones qu
 
 Para agregar una nueva opción o módulo en el futuro:
 
-1. Agregar el módulo, la página protegida y sus acciones al catálogo.
-2. Añadir la comprobación de ruta en el portal mediante el catálogo (el guard ya construye el mapa de páginas desde `pages`).
-3. Ocultar o habilitar botones y controles de la nueva interfaz usando `window.dicolCan(moduleId, actionId)` o `session.actionPermissions`.
-4. En el backend que ejecuta esa operación, comprobar explícitamente el mismo `moduleId/actionId` antes de leer o escribir datos.
-5. Publicar el nuevo frontend y el backend correspondiente.
+1. Agregar al `PERMISSION_CATALOG` un ID estable, el título, la página protegida en `pages`, la lista de acciones y los metadatos `navigation` (grupo, etiqueta, descripción, icono y orden).
+2. El guard toma la ruta del catálogo y calcula la visibilidad automáticamente. La barra lateral y las tarjetas de Inicio también se generan desde esos metadatos.
+3. Agregar un SVG en el objeto `ICONS` de `assets/scripts/auth/app-shell.js` si el nuevo módulo necesita un icono propio.
+4. Ocultar o habilitar botones y controles de la nueva interfaz usando `window.dicolCan(moduleId, actionId)` o `session.actionPermissions`.
+5. En el backend que ejecuta esa operación, comprobar explícitamente el mismo `moduleId/actionId` antes de leer o escribir datos. No basta con ocultar un botón o confiar en el catálogo del navegador.
+6. Publicar el nuevo frontend y el backend correspondiente.
 
 **Importante:** que el catálogo conozca una acción no autoriza por sí mismo una operación. El backend debe exigirla expresamente. Cada Apps Script conserva la validación de las acciones que ejecuta.
 
