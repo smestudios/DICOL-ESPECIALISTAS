@@ -1,40 +1,101 @@
 <!doctype html>
-<html lang="es"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#050805"><title>DICOL | Perfiles y permisos</title>
-<link rel="stylesheet" href="assets/styles/site.css"><link rel="stylesheet" href="assets/styles/rebates.css">
-<link rel="stylesheet" href="assets/styles/app-shell.css"><link rel="stylesheet" href="assets/styles/perfiles.css">
-<script type="module" src="assets/scripts/auth/auth-guard.js"></script></head>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050805">
+<title>DICOL | Roles y permisos</title>
+<link rel="stylesheet" href="assets/styles/site.css">
+<link rel="stylesheet" href="assets/styles/rebates.css">
+<link rel="stylesheet" href="assets/styles/app-shell.css">
+<link rel="stylesheet" href="assets/styles/perfiles.css">
+<script type="module" src="assets/scripts/auth/auth-guard.js"></script>
+</head>
 <body class="rebates-body">
-<nav class="navbar" aria-label="Barra superior"><div class="nav-actions"><button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button></div></nav>
+<nav class="navbar" aria-label="Barra superior">
+  <div class="nav-actions">
+    <button class="nav-button nav-button--logout" data-logout type="button">Cerrar sesión</button>
+  </div>
+</nav>
+
 <main class="profiles-app">
-<section class="profiles-hero"><div><p class="eyebrow">ADMINISTRACIÓN DEL PORTAL</p><h1>Perfiles y permisos</h1>
-<p>Crea perfiles para cada área de DICOL y define accesos por ventana y por operación. Los permisos se validan en el portal y en los servicios del servidor.</p></div></section>
-<section class="profiles-panel">
-<div class="profiles-panel__heading"><div><h2 id="profileFormTitle">Crear perfil</h2>
-<p class="profiles-help">Activa el acceso al módulo y marca las operaciones permitidas. «Ver todos» habilita consultas globales; «Gestionar todos» permite operar sobre registros de cualquier responsable.</p></div>
-<span class="profiles-fixed-note">Inicio se incluye automáticamente</span></div>
-<form id="profileForm" class="profiles-form">
-<div class="profiles-basic-fields">
-<label>Nombre del perfil<input id="profileName" maxlength="60" placeholder="Ej. Gerencia" required></label>
-<label>Descripción<textarea id="profileDescription" maxlength="240" placeholder="Describe el área o responsabilidad del perfil."></textarea></label>
-</div>
-<div id="permissionGroups" class="profiles-permission-groups"></div>
-<div class="profiles-form-actions"><button class="profiles-button profiles-button--primary" id="saveProfileButton" type="submit">Crear perfil</button>
-<button class="profiles-button" id="cancelProfileEdit" type="button" hidden>Cancelar edición</button></div>
-</form><p class="profiles-notice" id="profilesNotice" role="status" aria-live="polite"></p>
-</section>
-<section class="profiles-panel"><h2>Perfiles disponibles</h2><p class="profiles-help">ADMIN es un rol del sistema protegido. El perfil Especialista predeterminado conserva sus operaciones habituales sobre su propia cartera.</p>
-<div class="profiles-list" id="profileList"><div class="profiles-empty">Cargando perfiles…</div></div></section>
-<section class="profiles-panel profiles-assignment"><h2>Asignar perfil a un usuario</h2>
-<p class="profiles-help">Selecciona una cuenta existente de Firebase Authentication registrada en Firestore.</p>
-<form id="assignProfileForm" class="profiles-assignment__row">
-<label>Cuenta de usuario<select id="assignmentUser" required><option value="">Cargando usuarios…</option></select></label>
-<label>Perfil de acceso<select id="assignmentProfile" required disabled><option value="">Selecciona un perfil</option></select></label>
-<button class="profiles-button profiles-button--primary" id="assignProfileButton" type="submit" disabled>Asignar perfil</button>
-</form><p class="profiles-assignment-note" id="assignmentHelp">El cambio se aplica al iniciar sesión de nuevo. ADMIN conserva todos los permisos y no se puede limitar aquí.</p></section>
+  <section class="profiles-hero">
+    <div>
+      <p class="eyebrow">ADMINISTRACIÓN DEL PORTAL</p>
+      <h1>Roles y permisos</h1>
+      <p>ADMIN crea roles operativos reutilizables, define sus accesos por módulo y acción, y puede establecer excepciones individuales para una cuenta sin duplicar el rol.</p>
+    </div>
+  </section>
+
+  <section class="profiles-panel">
+    <div class="profiles-panel__heading">
+      <div>
+        <h2 id="profileFormTitle">Crear rol operativo</h2>
+        <p class="profiles-help">Marca los módulos y las operaciones que tendrá este rol. «Consultar todos» amplía la lectura; «Gestionar todos» permite operar sobre registros de cualquier responsable. Las excepciones por usuario se configuran más abajo.</p>
+      </div>
+      <span class="profiles-fixed-note">Inicio se incluye automáticamente</span>
+    </div>
+    <form id="profileForm" class="profiles-form">
+      <div class="profiles-basic-fields">
+        <label>Nombre del rol
+          <input id="profileName" maxlength="60" placeholder="Ej. Finanzas, Gerencia, Coordinación" required>
+        </label>
+        <label>Descripción
+          <textarea id="profileDescription" maxlength="240" placeholder="Describe el área o responsabilidad de este rol."></textarea>
+        </label>
+      </div>
+      <div id="permissionGroups" class="profiles-permission-groups"></div>
+      <div class="profiles-form-actions">
+        <button class="profiles-button profiles-button--primary" id="saveProfileButton" type="submit">Crear rol</button>
+        <button class="profiles-button" id="cancelProfileEdit" type="button" hidden>Cancelar edición</button>
+      </div>
+    </form>
+    <p class="profiles-notice" id="profilesNotice" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="profiles-panel">
+    <h2>Roles operativos disponibles</h2>
+    <p class="profiles-help">Los roles creados aquí son plantillas reutilizables. ADMIN y el rol predeterminado de Especialista son roles del sistema protegidos.</p>
+    <div class="profiles-list" id="profileList">
+      <div class="profiles-empty">Cargando roles…</div>
+    </div>
+  </section>
+
+  <section class="profiles-panel profiles-assignment">
+    <h2>Asignar rol y excepciones a un usuario</h2>
+    <p class="profiles-help">Selecciona una cuenta existente de Firebase Authentication registrada en Firestore. El rol base de la cuenta no cambia; aquí se asigna el rol operativo.</p>
+    <form id="assignProfileForm">
+      <div class="profiles-assignment__row">
+        <label>Cuenta de usuario
+          <select id="assignmentUser" required>
+            <option value="">Cargando usuarios…</option>
+          </select>
+        </label>
+        <label>Rol operativo
+          <select id="assignmentProfile" required disabled>
+            <option value="">Selecciona un rol</option>
+          </select>
+        </label>
+        <button class="profiles-button profiles-button--primary" id="assignProfileButton" type="submit" disabled>Guardar rol y excepciones</button>
+      </div>
+
+      <div class="profiles-exceptions" id="permissionOverridesPanel" hidden>
+        <div class="profiles-exceptions__heading">
+          <div>
+            <h3>Excepciones individuales</h3>
+            <p>«Heredar» conserva lo definido en el rol. «Permitir» concede esa acción sólo a esta cuenta. «Denegar» la retira sólo a esta cuenta, aunque su rol la tenga habilitada.</p>
+          </div>
+          <span class="profiles-exceptions__tag">Por usuario</span>
+        </div>
+        <div id="permissionOverridesGroups" class="profiles-permission-groups"></div>
+      </div>
+    </form>
+    <p class="profiles-assignment-note" id="assignmentHelp">Selecciona una cuenta para consultar o cambiar su rol operativo.</p>
+  </section>
 </main>
+
 <script type="module" src="assets/scripts/auth/logout.js"></script>
 <script type="module" src="assets/scripts/auth/app-shell.js"></script>
 <script type="module" src="assets/scripts/modules/perfiles.js"></script>
-</body></html>
+</body>
+</html>
