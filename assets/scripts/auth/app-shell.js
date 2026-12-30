@@ -105,7 +105,7 @@ function renderSidebar(session) {
       label: "ADMINISTRACIÓN",
       items: [
         { key: "dataUpdate", label: "Actualización de datos", href: "actualizacion.html", icon: ICONS.dataUpdate },
-        { key: "profileManagement", label: "Perfiles y accesos", href: "perfiles.html", icon: ICONS.profileManagement }
+        { key: "profileManagement", label: "Roles y permisos", href: "perfiles.html", icon: ICONS.profileManagement }
       ]
     }
   ];
