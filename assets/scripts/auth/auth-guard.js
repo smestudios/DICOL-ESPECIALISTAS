@@ -131,13 +131,10 @@ onAuthStateChanged(auth, async user => {
       return;
     }
 
-    const permissions = {
-      home: true,
-      legalizations: actionPermissions.legalizations?.view === true,
-      rebates: actionPermissions.rebates?.view === true,
-      dataUpdate: actionPermissions.dataUpdate?.view === true,
-      profileManagement: isAdmin(profile)
-    };
+    const permissions = { home: true, profileManagement: isAdmin(profile) };
+    PERMISSION_CATALOG.forEach(module => {
+      permissions[module.id] = actionPermissions[module.id]?.view === true;
+    });
     document.documentElement.dataset.userRole = norm(profile.role || profile.rol);
     document.documentElement.dataset.accessRole = accessRole.id;
     // Alias de compatibilidad con pantallas que usaban el nombre anterior.
