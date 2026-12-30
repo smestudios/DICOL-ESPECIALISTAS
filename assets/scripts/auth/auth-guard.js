@@ -140,8 +140,17 @@ onAuthStateChanged(auth, async user => {
     };
     document.documentElement.dataset.userRole = norm(profile.role || profile.rol);
     document.documentElement.dataset.accessRole = accessRole.id;
+    // Alias de compatibilidad con pantallas que usaban el nombre anterior.
+    document.documentElement.dataset.accessProfile = accessRole.id;
 
-    const session = { user, profile, accessRole, permissions, actionPermissions };
+    const session = {
+      user,
+      profile,
+      accessRole,
+      accessProfile: accessRole,
+      permissions,
+      actionPermissions
+    };
     window.dicolCan = (module, action) =>
       isAdmin(profile) || actionPermissions?.[module]?.[action] === true;
 
