@@ -20,7 +20,7 @@ El rol base no es la plantilla de operaciones. Una cuenta `specialist` puede ten
 
 ### 2. Rol operativo reutilizable
 
-Los roles operativos se guardan en Firestore en la colección existente `accessProfiles/{roleId}`. Se conserva ese nombre para no romper los perfiles que ya estaban asignados; funcionalmente, cada documento es ahora una plantilla de rol.
+Los roles operativos se guardan en Firestore en la colección existente `accessProfiles/{roleId}`. Se conserva ese nombre para no romper los perfiles que ya estaban asignados; funcionalmente, cada documento es ahora una plantilla de rol. En `users/{uid}`, el vínculo canónico nuevo es `accessRoleId` / `accessRoleName`; el portal también escribe los alias antiguos `accessProfileId` / `accessProfileName` para mantener compatibles los despliegues y usuarios previos.
 
 Estructura orientativa:
 
