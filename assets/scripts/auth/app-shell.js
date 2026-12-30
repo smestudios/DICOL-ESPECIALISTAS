@@ -1,3 +1,5 @@
+import { PERMISSION_CATALOG } from "./permission-catalog.js";
+
 const ICONS = {
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-6h6v6"/></svg>',
   legalizations: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
@@ -7,8 +9,6 @@ const ICONS = {
   collapse: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
 };
-
-import { PERMISSION_CATALOG } from "./permission-catalog.js";
 
 const MODULES = PERMISSION_CATALOG
   .filter(module => module.navigation && module.pages && module.pages.length)
@@ -27,9 +27,14 @@ const MODULES = PERMISSION_CATALOG
 const PROFILE_MANAGEMENT_ITEM = {
   key: "profileManagement",
   label: "Roles y permisos",
+  eyebrow: "SEGURIDAD · USUARIOS",
+  description: "Crea roles operativos, define permisos por acción y configura excepciones individuales por usuario.",
   href: "perfiles.html",
+  group: "ADMINISTRACIÓN",
+  order: 90,
   icon: ICONS.profileManagement
 };
+const DASHBOARD_MODULES = [...MODULES, PROFILE_MANAGEMENT_ITEM].sort((a, b) => a.order - b.order);
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
@@ -222,7 +227,7 @@ function renderDashboard(session) {
     : "Este es tu espacio de trabajo. Aquí encuentras los procesos y herramientas que tienes habilitados para desarrollar tus actividades.";
   if (accessLabel) accessLabel.textContent = accessName;
 
-  const available = MODULES.filter((module) => permissions[module.key] === true);
+  const available = DASHBOARD_MODULES.filter((module) => permissions[module.key] === true);
   if (count) count.textContent = String(available.length);
   if (countCaption) countCaption.textContent = available.length === 1 ? "módulo habilitado" : "módulos habilitados";
 
