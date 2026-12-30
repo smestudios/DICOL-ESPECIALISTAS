@@ -8,40 +8,28 @@ const ICONS = {
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
 };
 
-const MODULES = [
-  {
-    key: "legalizations",
-    label: "Legalización de gastos",
-    eyebrow: "ADMINISTRACIÓN · FINANZAS",
-    description: "Registra salidas, procesa facturas, adjunta soportes y prepara los documentos de legalización.",
-    href: "legalizacion-gastos.html",
-    icon: ICONS.legalizations
-  },
-  {
-    key: "rebates",
-    label: "Gestión de rebates",
-    eyebrow: "GESTIÓN COMERCIAL",
-    description: "Consulta el desempeño de los aliados, revisa indicadores y realiza seguimiento a los rebates.",
-    href: "rebates.html",
-    icon: ICONS.rebates
-  },
-  {
-    key: "dataUpdate",
-    label: "Actualización de datos",
-    eyebrow: "ADMINISTRACIÓN",
-    description: "Carga y valida la información trimestral de los aliados antes de actualizar los registros.",
-    href: "actualizacion.html",
-    icon: ICONS.dataUpdate
-  },
-  {
-    key: "profileManagement",
-    label: "Roles y permisos",
-    eyebrow: "SEGURIDAD · USUARIOS",
-    description: "Crea roles operativos, define permisos por acción y configura excepciones individuales por usuario.",
-    href: "perfiles.html",
-    icon: ICONS.profileManagement
-  }
-];
+import { PERMISSION_CATALOG } from "./permission-catalog.js";
+
+const MODULES = PERMISSION_CATALOG
+  .filter(module => module.navigation && module.pages && module.pages.length)
+  .map(module => ({
+    key: module.id,
+    label: module.navigation.label || module.title,
+    eyebrow: module.navigation.eyebrow || module.navigation.group || "DICOL",
+    description: module.navigation.description || module.description || "",
+    href: module.pages[0],
+    group: module.navigation.group || "HERRAMIENTAS",
+    order: Number(module.navigation.order || 100),
+    icon: ICONS[module.navigation.icon] || ICONS.home
+  }))
+  .sort((a, b) => a.order - b.order);
+
+const PROFILE_MANAGEMENT_ITEM = {
+  key: "profileManagement",
+  label: "Roles y permisos",
+  href: "perfiles.html",
+  icon: ICONS.profileManagement
+};
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
