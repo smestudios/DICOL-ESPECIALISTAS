@@ -24,9 +24,23 @@ service cloud.firestore {
         ];
     }
 
+    function validOperationalRole(data) {
+      return data.keys().hasAll(['name', 'windows', 'active'])
+        && data.name is string
+        && data.name.size() > 0
+        && data.windows is map
+        && data.active is bool
+        && (!('permissions' in data) || data.permissions is map)
+        && (!('type' in data) || data.type == 'operational-role')
+        && (!('schemaVersion' in data) || data.schemaVersion is int);
+    }
+
     match /users/{uid} {
+      // El usuario sólo puede leer su ficha; ADMIN puede consultar el directorio.
       allow get: if activeUser() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
+
+      // El rol base, el rol operativo y las excepciones sólo los administra ADMIN.
       allow create: if isAdmin();
       allow update: if isAdmin()
         || (
@@ -38,18 +52,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /accessProfiles/{profileId} {
+    // Conservamos accessProfiles por compatibilidad con los usuarios existentes.
+    // Cada documento representa un rol operativo reutilizable.
+    match /accessProfiles/{roleId} {
       allow read: if activeUser();
-      allow create: if isAdmin()
-        && request.resource.data.keys().hasAll(['name', 'windows', 'active'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.windows is map;
-      allow update: if isAdmin()
-        && request.resource.data.keys().hasAll(['name', 'windows', 'active'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.windows is map;
+      allow create: if isAdmin() && validOperationalRole(request.resource.data);
+      allow update: if isAdmin() && validOperationalRole(request.resource.data);
       allow delete: if isAdmin();
     }
 
