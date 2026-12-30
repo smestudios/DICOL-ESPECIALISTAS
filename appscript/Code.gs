@@ -150,47 +150,90 @@ function dispatch_(request) {
   return {result,snapshot:getData_(session)};
 }
 function firebaseSession_(idToken) {
-  if(!idToken)throw appError_("AUTH_REQUIRED","Sesión de Firebase requerida.");
-  const apiKey=PropertiesService.getScriptProperties().getProperty("FIREBASE_WEB_API_KEY");
-  if(!apiKey)throw appError_("SERVER_CONFIG","Falta configurar FIREBASE_WEB_API_KEY.");
-  const response=UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key="+encodeURIComponent(apiKey),{
-    method:"post",contentType:"application/json",payload:JSON.stringify({idToken}),muteHttpExceptions:true
-  });
+  if (!idToken) throw appError_("AUTH_REQUIRED", "Sesión de Firebase requerida.");
+  const apiKey = PropertiesService.getScriptProperties().getProperty("FIREBASE_WEB_API_KEY");
+  if (!apiKey) throw appError_("SERVER_CONFIG", "Falta configurar FIREBASE_WEB_API_KEY.");
+
+  const response = UrlFetchApp.fetch(
+    "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(apiKey),
+    { method: "post", contentType: "application/json", payload: JSON.stringify({ idToken }), muteHttpExceptions: true }
+  );
   let payload;
-  try{payload=JSON.parse(response.getContentText()||"{}");}catch(_){throw appError_("AUTH_INVALID","No fue posible validar la sesión.");}
-  if(response.getResponseCode()!==200){
-    const msg=payload.error&&payload.error.message||"";
-    if(msg.indexOf("INVALID_ID_TOKEN")>=0||msg.indexOf("TOKEN_EXPIRED")>=0)throw appError_("AUTH_EXPIRED","La sesión de Firebase expiró.");
-    throw appError_("AUTH_INVALID","La sesión de Firebase no es válida.");
+  try { payload = JSON.parse(response.getContentText() || "{}"); }
+  catch (_) { throw appError_("AUTH_INVALID", "No fue posible validar la sesión."); }
+  if (response.getResponseCode() !== 200) {
+    const message = payload.error && payload.error.message || "";
+    if (message.includes("INVALID_ID_TOKEN") || message.includes("TOKEN_EXPIRED")) {
+      throw appError_("AUTH_EXPIRED", "La sesión de Firebase expiró.");
+    }
+    throw appError_("AUTH_INVALID", "La sesión de Firebase no es válida.");
   }
-  const user=payload.users&&payload.users[0];
-  if(!user||user.disabled)throw appError_("AUTH_INVALID","La cuenta no está disponible.");
-  let claims={};try{claims=user.customAttributes?JSON.parse(user.customAttributes):{};}catch(_){throw appError_("AUTH_INVALID","Los permisos de la cuenta no son válidos.");}
-  const projectId=PropertiesService.getScriptProperties().getProperty("FIREBASE_PROJECT_ID")||"dicol-especialistas";
-  const userUrl="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(user.localId);
-  const userResponse=UrlFetchApp.fetch(userUrl,{method:"get",headers:{Authorization:"Bearer "+idToken},muteHttpExceptions:true});
-  if(userResponse.getResponseCode()!==200)throw appError_("AUTH_INVALID","No fue posible leer el perfil activo de Firestore.");
-  const userDoc=decodeFirestoreMap_(JSON.parse(userResponse.getContentText()).fields||{});
-  if(userDoc.active!==true)throw appError_("FORBIDDEN","El perfil DICOL está inactivo.");
-  const rawRole=String(userDoc.role||userDoc.rol||claims.role||"").toLowerCase();
-  let role="";
-  if(["admin","administrador","administrador general"].includes(rawRole))role="admin";
-  else if(["specialist","especialista","especialista de zona"].includes(rawRole))role="specialist";
-  else if(String(userDoc.accessProfileId||"").trim())role="staff";
-  if(!role)throw appError_("FORBIDDEN","Tu cuenta no tiene un rol o perfil de acceso autorizado.");
-  const accessId=String(userDoc.accessProfileId||"").trim();
-  let accessProfile={};
-  if(accessId && accessId!=="legacy-specialist"){
-    const accessUrl="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/databases/(default)/documents/accessProfiles/"+encodeURIComponent(accessId);
-    const accessResponse=UrlFetchApp.fetch(accessUrl,{method:"get",headers:{Authorization:"Bearer "+idToken},muteHttpExceptions:true});
-    if(accessResponse.getResponseCode()!==200)throw appError_("FORBIDDEN","No fue posible leer el perfil de permisos en Firestore.");
-    accessProfile=decodeFirestoreMap_(JSON.parse(accessResponse.getContentText()).fields||{});
-    if(accessProfile.active!==true)throw appError_("FORBIDDEN","El perfil de permisos está inactivo.");
+
+  const user = payload.users && payload.users[0];
+  if (!user || user.disabled) throw appError_("AUTH_INVALID", "La cuenta no está disponible.");
+
+  const projectId = PropertiesService.getScriptProperties().getProperty("FIREBASE_PROJECT_ID") || "dicol-especialistas";
+  const userUrl = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId) +
+    "/databases/(default)/documents/users/" + encodeURIComponent(user.localId);
+  const userResponse = UrlFetchApp.fetch(userUrl, {
+    method: "get", headers: { Authorization: "Bearer " + idToken }, muteHttpExceptions: true
+  });
+  if (userResponse.getResponseCode() !== 200) {
+    throw appError_("AUTH_INVALID", "No fue posible leer el perfil activo de Firestore.");
   }
-  const permissions=rebatePermissions_(role,accessProfile.permissions,accessProfile.windows||{});
-  const specialistId=String(userDoc.specialistId||userDoc.specialist_id||userDoc.especialistaId||userDoc.especialista_id||userDoc.Especialista_ID||userDoc.idEspecialista||claims.specialistId||"");
-  return {uid:user.localId,email:user.email||"",role,specialistId,permissions,accessProfileId:accessId,accessProfileName:accessProfile.name||userDoc.accessProfileName||""};
+
+  const userDoc = decodeFirestoreMap_(JSON.parse(userResponse.getContentText()).fields || {});
+  if (userDoc.active !== true) throw appError_("FORBIDDEN", "El perfil DICOL está inactivo.");
+
+  const accessId = String(userDoc.accessRoleId || userDoc.accessProfileId || "").trim();
+  const rawRole = String(userDoc.role || userDoc.rol || "").trim().toLowerCase();
+  let role = "";
+  if (["admin", "administrador", "administrador general"].includes(rawRole)) role = "admin";
+  else if (["specialist", "especialista", "especialista de zona"].includes(rawRole)) role = "specialist";
+  else if (accessId) role = "staff";
+  if (!role) throw appError_("FORBIDDEN", "Tu cuenta no tiene un rol operativo autorizado.");
+
+  const accessName = String(userDoc.accessRoleName || userDoc.accessProfileName || "");
+  let accessRole = {};
+  if (accessId && accessId !== "legacy-specialist") {
+    const roleUrl = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId) +
+      "/databases/(default)/documents/accessProfiles/" + encodeURIComponent(accessId);
+    const roleResponse = UrlFetchApp.fetch(roleUrl, {
+      method: "get", headers: { Authorization: "Bearer " + idToken }, muteHttpExceptions: true
+    });
+    if (roleResponse.getResponseCode() !== 200) {
+      throw appError_("FORBIDDEN", "No fue posible leer el rol operativo asignado en Firestore.");
+    }
+    accessRole = decodeFirestoreMap_(JSON.parse(roleResponse.getContentText()).fields || {});
+    if (accessRole.active !== true) throw appError_("FORBIDDEN", "El rol operativo está inactivo.");
+  }
+
+  const specialistId = String(
+    userDoc.specialistId || userDoc.specialist_id || userDoc.especialistaId ||
+    userDoc.especialista_id || userDoc.Especialista_ID || userDoc.idEspecialista || ""
+  );
+  const permissionOverrides = userDoc.permissionOverrides && typeof userDoc.permissionOverrides === "object"
+    ? userDoc.permissionOverrides : {};
+  const permissions = rebatePermissions_(
+    role, accessRole.permissions, accessRole.windows || {}, permissionOverrides
+  );
+
+  return {
+    uid: user.localId,
+    email: user.email || "",
+    role,
+    specialistId,
+    permissions,
+    permissionOverrides,
+    accessRoleId: accessId,
+    accessRoleName: accessRole.name || accessName,
+    // Alias que mantienen compatibles los módulos y despliegues anteriores.
+    accessProfileId: accessId,
+    accessProfileName: accessRole.name || accessName
+  };
 }
+
+
 function decodeFirestoreMap_(fields){
   const out={};
   Object.keys(fields||{}).forEach(k=>{out[k]=decodeFirestoreValue_(fields[k]);});
@@ -208,33 +251,82 @@ function decodeFirestoreValue_(v){
   if(v.arrayValue)return (v.arrayValue.values||[]).map(decodeFirestoreValue_);
   return v;
 }
-function rebatePermissions_(role,source,windows){
-  const p={
-    legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false},
-    rebates:{view:false,managePartners:false,manageGoals:false,manageEvaluations:false,applyCredits:false,manageSpecialists:false,viewAll:false,manageAll:false},
-    dataUpdate:{view:false,import:false}
+function rebatePermissions_(role, source, windows, overrides) {
+  const permissions = {
+    legalizations: {
+      view:false, create:false, edit:false, delete:false, createInvoices:false,
+      editInvoices:false, deleteInvoices:false, attachments:false, download:false,
+      approve:false, reject:false, viewAll:false, manageAll:false
+    },
+    rebates: {
+      view:false, managePartners:false, manageGoals:false, manageEvaluations:false,
+      applyCredits:false, manageSpecialists:false, viewAll:false, manageAll:false
+    },
+    dataUpdate: { view:false, import:false }
   };
-  if(role==="admin"){
-    Object.keys(p.legalizations).forEach(k=>p.legalizations[k]=true);
-    Object.keys(p.rebates).forEach(k=>p.rebates[k]=true);
-    p.dataUpdate={view:true,import:true};return p;
+
+  if (role === "admin") {
+    Object.keys(permissions).forEach(moduleName => {
+      Object.keys(permissions[moduleName]).forEach(action => { permissions[moduleName][action] = true; });
+    });
+    return permissions;
   }
-  if(source&&typeof source==="object"){
-    Object.keys(p).forEach(m=>Object.keys(p[m]).forEach(a=>p[m][a]=source[m]?.[a]===true));
-  }else if(role==="specialist"){
-    p.legalizations={view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false};
-    p.rebates={view:true,managePartners:true,manageGoals:true,manageEvaluations:true,applyCredits:true,manageSpecialists:false,viewAll:false,manageAll:false};
-  }else{
-    if(windows.legalizations===true)p.legalizations.view=true;
-    if(windows.rebates===true)p.rebates.view=true;
-    if(windows.dataUpdate===true)p.dataUpdate.view=true;
+
+  // Copia también módulos y acciones futuros. La API sólo concederá una
+  // operación cuando el backend que la ejecuta la compruebe expresamente.
+  const merge = map => {
+    if (!map || typeof map !== "object" || Array.isArray(map)) return;
+    Object.keys(map).forEach(moduleName => {
+      const sourceActions = map[moduleName];
+      if (!sourceActions || typeof sourceActions !== "object" || Array.isArray(sourceActions)) return;
+      if (!permissions[moduleName]) permissions[moduleName] = {};
+      Object.keys(sourceActions).forEach(action => {
+        if (typeof sourceActions[action] === "boolean") {
+          permissions[moduleName][action] = sourceActions[action];
+        }
+      });
+    });
+  };
+
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    merge(source);
+  } else if (role === "specialist") {
+    merge({
+      legalizations: {
+        view:true, create:true, edit:true, delete:true, createInvoices:true,
+        editInvoices:true, deleteInvoices:true, attachments:true, download:true,
+        approve:false, reject:false, viewAll:false, manageAll:false
+      },
+      rebates: {
+        view:true, managePartners:true, manageGoals:true, manageEvaluations:true,
+        applyCredits:true, manageSpecialists:false, viewAll:false, manageAll:false
+      }
+    });
+    if (windows && windows.legalizations === false) {
+      Object.keys(permissions.legalizations).forEach(action => { permissions.legalizations[action] = false; });
+    }
+    if (windows && windows.rebates === false) {
+      Object.keys(permissions.rebates).forEach(action => { permissions.rebates[action] = false; });
+    }
+  } else {
+    if (windows && windows.legalizations === true) permissions.legalizations.view = true;
+    if (windows && windows.rebates === true) permissions.rebates.view = true;
+    if (windows && windows.dataUpdate === true) permissions.dataUpdate.view = true;
   }
-  Object.keys(p).forEach(m=>{
-    if(Object.keys(p[m]).some(a=>a!=="view"&&p[m][a]))p[m].view=true;
-    if(p[m].manageAll)p[m].viewAll=true;
+
+  // Una excepción individual admite tanto concesión (true) como restricción (false).
+  merge(overrides);
+  Object.keys(permissions).forEach(moduleName => {
+    const actions = permissions[moduleName];
+    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)) {
+      actions.view = true;
+    }
+    if (actions.manageAll === true) actions.viewAll = true;
   });
-  return p;
+  return permissions;
 }
+
+
 function hasPermission_(session,moduleName,action){
   return !!(session&&(session.role==="admin"||(session.permissions&&session.permissions[moduleName]&&session.permissions[moduleName][action]===true)));
 }
