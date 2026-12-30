@@ -130,10 +130,14 @@ export function normalizePermissionMaps(base = {}, overrides = {}) {
 
   Object.keys(result).forEach(moduleId => {
     const actions = result[moduleId];
-    // Una denegación explícita de la vista prevalece sobre cualquier acción
-    // concedida por el rol o por otra excepción.
-    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)
-        && overrides?.[moduleId]?.view !== false) {
+    // Una denegación expresa de view apaga todas las operaciones efectivas
+    // del módulo; para volver a habilitarlas se debe heredar o conceder view.
+    if (overrides?.[moduleId]?.view === false) {
+      Object.keys(actions).forEach(action => { if (action !== "view") actions[action] = false; });
+      actions.view = false;
+      return;
+    }
+    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)) {
       actions.view = true;
     }
     // La excepción también puede retirar la consulta global aunque manageAll
