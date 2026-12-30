@@ -153,7 +153,6 @@ function lgWithLock_(callback) {
 
 function lgFirebaseSession_(idToken) {
   if (!idToken) throw new Error('Sesión requerida. Inicia sesión nuevamente en DICOL.');
-
   var props = PropertiesService.getScriptProperties();
   var apiKey = props.getProperty('FIREBASE_WEB_API_KEY');
   if (!apiKey) throw new Error('Falta FIREBASE_WEB_API_KEY en las propiedades del script.');
@@ -190,36 +189,61 @@ function lgFirebaseSession_(idToken) {
   var profile = lgDecodeFirestoreMap_(profileDocument.fields || {});
   if (profile.active !== true) throw new Error('El perfil DICOL está inactivo o no tiene active=true.');
 
+  var accessRoleId = String(profile.accessRoleId || profile.accessProfileId || '').trim();
   var rawRole = String(profile.role || profile.rol || '').trim().toLowerCase();
   var role = '';
   if (['admin', 'administrador', 'administrador general'].indexOf(rawRole) >= 0) role = 'admin';
   else if (['especialista', 'specialist', 'especialista de zona'].indexOf(rawRole) >= 0) role = 'specialist';
-  else if (String(profile.accessProfileId || '').trim()) role = 'staff';
+  else if (accessRoleId) role = 'staff';
   if (!role) throw new Error('La cuenta no tiene un rol o perfil de acceso autorizado para Legalizaciones de Gastos.');
+
+  var accessRole = {};
+  if (accessRoleId && accessRoleId !== 'legacy-specialist') {
+    var roleUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+      '/databases/(default)/documents/accessProfiles/' + encodeURIComponent(accessRoleId);
+    var roleResponse = UrlFetchApp.fetch(roleUrl, {
+      method: 'get',
+      headers: { Authorization: 'Bearer ' + idToken },
+      muteHttpExceptions: true
+    });
+    if (roleResponse.getResponseCode() !== 200) {
+      throw new Error('No fue posible leer el rol operativo asignado en Firestore.');
+    }
+    accessRole = lgDecodeFirestoreMap_(lgParseJson_(roleResponse.getContentText(), 'Rol operativo').fields || {});
+    if (accessRole.active !== true) throw new Error('El rol operativo está inactivo.');
+  }
+
   var specialistId = lgFirstValue_([
     profile.specialistId, profile.specialist_id, profile.especialistaId,
     profile.especialista_id, profile.Especialista_ID, profile.idEspecialista
   ]);
-  if (role === 'specialist' && !specialistId) throw new Error('El perfil ESPECIALISTA no tiene specialistId en Firestore.');
-  var accessProfile = {};
-  var accessProfileId = String(profile.accessProfileId || '').trim();
-  if (accessProfileId && accessProfileId !== 'legacy-specialist') {
-    var accessUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
-      '/databases/(default)/documents/accessProfiles/' + encodeURIComponent(accessProfileId);
-    var accessResponse = UrlFetchApp.fetch(accessUrl, { method:'get', headers:{Authorization:'Bearer '+idToken}, muteHttpExceptions:true });
-    if (accessResponse.getResponseCode() !== 200) throw new Error('No fue posible leer el perfil de permisos asignado en Firestore.');
-    accessProfile = lgDecodeFirestoreMap_(lgParseJson_(accessResponse.getContentText(), 'Perfil de permisos').fields || {});
-    if (accessProfile.active !== true) throw new Error('El perfil de permisos está inactivo.');
+  if (role === 'specialist' && !specialistId) {
+    throw new Error('El perfil ESPECIALISTA no tiene specialistId en Firestore.');
   }
+
+  var permissionOverrides = profile.permissionOverrides && typeof profile.permissionOverrides === 'object'
+    ? profile.permissionOverrides : {};
+  var permissions = lgPermissions_(
+    role, accessRole.permissions, accessRole.windows || {}, permissionOverrides
+  );
+
   return {
-    uid:String(firebaseUser.localId), idToken:String(idToken), email:String(firebaseUser.email || ''),
-    role:role, specialistId:specialistId,
-    permissions:lgPermissions_(role, accessProfile.permissions, accessProfile.windows || {}),
-    accessProfileId:accessProfileId,
-    accessProfileName:String(accessProfile.name || profile.accessProfileName || ''),
-    displayName:String(profile.displayName || profile.nombre || profile.name || firebaseUser.displayName || firebaseUser.email || '')
+    uid: String(firebaseUser.localId),
+    idToken: String(idToken),
+    email: String(firebaseUser.email || ''),
+    role: role,
+    specialistId: specialistId,
+    permissions: permissions,
+    permissionOverrides: permissionOverrides,
+    accessRoleId: accessRoleId,
+    accessRoleName: String(accessRole.name || profile.accessRoleName || profile.accessProfileName || ''),
+    // Alias de compatibilidad para los despliegues y documentos previos.
+    accessProfileId: accessRoleId,
+    accessProfileName: String(accessRole.name || profile.accessRoleName || profile.accessProfileName || ''),
+    displayName: String(profile.displayName || profile.nombre || profile.name || firebaseUser.displayName || firebaseUser.email || '')
   };
 }
+
 
 function lgDecodeFirestoreMap_(fields) {
   var result = {};
@@ -251,18 +275,65 @@ function lgFirstValue_(values) {
   return '';
 }
 
-function lgPermissions_(role, source, windows) {
-  var result={legalizations:{view:false,create:false,edit:false,delete:false,createInvoices:false,editInvoices:false,deleteInvoices:false,attachments:false,download:false,approve:false,reject:false,viewAll:false,manageAll:false}};
-  if(role==='admin'){Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=true;});return result;}
-  if(source && typeof source==='object'){
-    Object.keys(result.legalizations).forEach(function(k){result.legalizations[k]=source.legalizations && source.legalizations[k]===true;});
-  }else if(role==='specialist' && (!windows || windows.legalizations!==false)){
-    result.legalizations={view:true,create:true,edit:true,delete:true,createInvoices:true,editInvoices:true,deleteInvoices:true,attachments:true,download:true,approve:false,reject:false,viewAll:false,manageAll:false};
-  }else if(windows && windows.legalizations===true){result.legalizations.view=true;}
-  if(Object.keys(result.legalizations).some(function(k){return k!=='view'&&result.legalizations[k];}))result.legalizations.view=true;
-  if(result.legalizations.manageAll)result.legalizations.viewAll=true;
+function lgPermissions_(role, source, windows, overrides) {
+  var result = {
+    legalizations: {
+      view:false, create:false, edit:false, delete:false,
+      createInvoices:false, editInvoices:false, deleteInvoices:false,
+      attachments:false, download:false, approve:false, reject:false,
+      viewAll:false, manageAll:false
+    }
+  };
+
+  if (role === 'admin') {
+    Object.keys(result.legalizations).forEach(function(action) {
+      result.legalizations[action] = true;
+    });
+    return result;
+  }
+
+  // Mantiene módulos y acciones nuevos para que una versión futura del backend
+  // pueda validarlos sin descartar el mapa guardado en el rol o en el usuario.
+  function merge(map) {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return;
+    Object.keys(map).forEach(function(moduleId) {
+      var actions = map[moduleId];
+      if (!actions || typeof actions !== 'object' || Array.isArray(actions)) return;
+      if (!result[moduleId]) result[moduleId] = {};
+      Object.keys(actions).forEach(function(action) {
+        if (typeof actions[action] === 'boolean') result[moduleId][action] = actions[action];
+      });
+    });
+  }
+
+  if (source && typeof source === 'object' && !Array.isArray(source)) {
+    merge(source);
+  } else if (role === 'specialist' && (!windows || windows.legalizations !== false)) {
+    merge({
+      legalizations: {
+        view:true, create:true, edit:true, delete:true,
+        createInvoices:true, editInvoices:true, deleteInvoices:true,
+        attachments:true, download:true, approve:false, reject:false,
+        viewAll:false, manageAll:false
+      }
+    });
+  } else if (windows && windows.legalizations === true) {
+    result.legalizations.view = true;
+  }
+
+  // true concede y false restringe; las demás acciones heredan el rol.
+  merge(overrides);
+  Object.keys(result).forEach(function(moduleId) {
+    var actions = result[moduleId];
+    if (Object.keys(actions).some(function(action) {
+      return action !== 'view' && actions[action] === true;
+    })) actions.view = true;
+    if (actions.manageAll === true) actions.viewAll = true;
+  });
   return result;
 }
+
+
 function lgHasPermission_(session,moduleName,action){
   return !!(session && (session.role==='admin' || (session.permissions && session.permissions[moduleName] && session.permissions[moduleName][action]===true)));
 }
