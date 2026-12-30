@@ -50,3 +50,16 @@
 @media(max-width:980px){.profiles-permission-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.profiles-app{padding:104px 16px 46px}.profiles-hero{padding:24px}.profiles-basic-fields{grid-template-columns:1fr}.profiles-panel__heading{flex-direction:column}.profiles-fixed-note{white-space:normal}.profiles-assignment__row{grid-template-columns:1fr}}
 @media(max-width:540px){.profiles-permission-group>header{align-items:flex-start;flex-direction:column}.profiles-permission-grid{grid-template-columns:1fr}.profiles-permission-grid__wide{grid-column:auto}}
+
+.profiles-exceptions{margin-top:20px;padding:18px;border:1px solid #425247;border-radius:12px;background:#080f0a}
+.profiles-exceptions__heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.profiles-exceptions__heading h3{margin:0 0 6px;color:#f2f7f2;font-size:16px}
+.profiles-exceptions__heading p{max-width:780px;margin:0;color:#aeb9b1;font-size:11px;line-height:1.55}
+.profiles-exceptions__tag{flex:0 0 auto;padding:6px 9px;border:1px solid #66552c;border-radius:20px;color:#eddfb1;font-size:9px;font-weight:800}
+.profiles-override-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px}
+.profiles-override-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px;border:1px solid #28382c;border-radius:8px;background:#0e1811;color:#cbd6cd}
+.profiles-override-row>span{display:grid;gap:4px;font-size:10px;line-height:1.35}
+.profiles-override-row small{color:#91a095;font-size:9px}
+.profiles-override-row select{max-width:180px;min-width:145px;padding:8px;border:1px solid #344337;border-radius:7px;background:#0d160f;color:#fff;font-size:10px}
+.profiles-assignment__row select:focus,.profiles-override-row select:focus{border-color:#28e66d;outline:none;box-shadow:0 0 0 3px rgba(40,230,109,.12)}
+@media(max-width:760px){.profiles-exceptions__heading{flex-direction:column}.profiles-override-grid{grid-template-columns:1fr}.profiles-override-row{align-items:flex-start;flex-direction:column}.profiles-override-row select{width:100%;max-width:none}}
