@@ -106,10 +106,17 @@ export function normalizePermissionMaps(base = {}, overrides = {}) {
 
   Object.keys(result).forEach(moduleId => {
     const actions = result[moduleId];
-    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)) {
+    // Una denegación explícita de la vista prevalece sobre cualquier acción
+    // concedida por el rol o por otra excepción.
+    if (Object.keys(actions).some(action => action !== "view" && actions[action] === true)
+        && overrides?.[moduleId]?.view !== false) {
       actions.view = true;
     }
-    if (actions.manageAll === true) actions.viewAll = true;
+    // La excepción también puede retirar la consulta global aunque manageAll
+    // siga concediendo operaciones de escritura sobre registros ajenos.
+    if (actions.manageAll === true && overrides?.[moduleId]?.viewAll !== false) {
+      actions.viewAll = true;
+    }
   });
   return result;
 }
