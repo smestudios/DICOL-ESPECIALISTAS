@@ -158,9 +158,11 @@ El archivo de reglas del repositorio es `firebase/firestore.rules`. Permite:
 
 - Que una cuenta activa lea su propia ficha.
 - Que ADMIN lea el directorio de usuarios.
-- Que sólo ADMIN cree, edite o elimine roles operativos.
+- Que sólo ADMIN liste, cree, edite o elimine roles operativos.
+- Que un usuario activo sólo pueda leer la plantilla operativa que tiene asignada; ADMIN puede consultar todas.
 - Que sólo ADMIN asigne roles y excepciones.
 - Que el usuario actualice únicamente `displayName`, `country` y `updatedAt` en su propia ficha.
+- Que las cuentas con rol de ADMIN tengan `role: "admin"` (o una de las variantes reconocidas) y `active: true` en `users/{uid}`; la fuente canónica de autorización es Firestore, no el custom claim antiguo.
 
 Desde la raíz del repositorio, después de revisar que las otras funciones del proyecto no requieran colecciones adicionales:
 
