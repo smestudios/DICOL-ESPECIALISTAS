@@ -327,8 +327,10 @@ function lgPermissions_(role, source, windows, overrides) {
     var actions = result[moduleId];
     if (Object.keys(actions).some(function(action) {
       return action !== 'view' && actions[action] === true;
-    })) actions.view = true;
-    if (actions.manageAll === true) actions.viewAll = true;
+    }) && !(overrides && overrides[moduleId] && overrides[moduleId].view === false)) actions.view = true;
+    if (actions.manageAll === true && !(overrides && overrides[moduleId] && overrides[moduleId].viewAll === false)) {
+      actions.viewAll = true;
+    }
   });
   return result;
 }
@@ -512,7 +514,7 @@ function lgAuthorizeExpense_(session, expenseRecord, accessMode) {
   var ownerId=String((expenseRecord.fields||{}).Especialista_ID||'');
   if(ownerId && ownerId===session.specialistId)return;
   var p=session.permissions&&session.permissions.legalizations||{};
-  var allowed=accessMode==='view'?(p.viewAll===true||p.manageAll===true):p.manageAll===true;
+  var allowed=accessMode==='view'?p.viewAll===true:p.manageAll===true;
   if(!allowed)throw new Error('No tienes permiso para consultar o modificar esta salida.');
 }
 
@@ -746,7 +748,7 @@ function lgListExpenses_(session) {
     var id = String(fields.ID_Legalizacion || '');
     if (!id) return;
     var p=session.permissions&&session.permissions.legalizations||{};
-    if(session.role!=='admin' && p.viewAll!==true && p.manageAll!==true && String(fields.Especialista_ID||'')!==session.specialistId)return;
+    if(session.role!=='admin' && p.viewAll!==true && String(fields.Especialista_ID||'')!==session.specialistId)return;
     var invoices = byExpense[id] || [];
     invoices.sort(function(a, b) {
       return String((a.fields || {}).Fecha_factura || '').localeCompare(String((b.fields || {}).Fecha_factura || ''));
