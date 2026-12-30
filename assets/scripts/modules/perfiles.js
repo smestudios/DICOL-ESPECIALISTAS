@@ -230,6 +230,7 @@ function renderOverrideGroups() {
   const existing = sameRole && user.permissionOverrides && typeof user.permissionOverrides === "object"
     ? user.permissionOverrides
     : {};
+  const effectivePermissions = normalizePermissionMaps(base, existing);
 
   overrideGroups.innerHTML = MODULES.map(module => `
     <section class="profiles-permission-group profiles-override-group">
@@ -247,7 +248,7 @@ function renderOverrideGroups() {
             : undefined;
           const baseGranted = base[module.id]?.[action] === true;
           const selected = stored === true ? "allow" : stored === false ? "deny" : "inherit";
-          const effective = stored === true || (stored !== false && baseGranted);
+          const effective = effectivePermissions[module.id]?.[action] === true;
           return `
             <label class="profiles-override-row">
               <span>
@@ -330,7 +331,11 @@ async function saveRole(event) {
   event.preventDefault();
   const name = $("#profileName").value.trim();
   const description = $("#profileDescription").value.trim();
-  const permissions = readPermissions();
+  const editedPermissions = readPermissions();
+  const existingRole = editing ? profiles.find(role => role.id === editing) : null;
+  // Al editar desde una versión antigua del catálogo no se deben borrar acciones
+  // de módulos futuros que esta pantalla todavía no conoce.
+  const permissions = normalizePermissionMaps(existingRole?.permissions || {}, editedPermissions);
 
   if (!name) return say("Escribe el nombre del rol.", true);
   if (!MODULES.some(module => permissions[module.id]?.view === true)) {
@@ -389,13 +394,25 @@ async function remove(id) {
   }
 }
 
-function collectOverrides() {
-  const result = {};
+function collectOverrides(existingOverrides = {}) {
+  // Conserva permisos de excepción de módulos/acciones que aún no estén en
+  // el catálogo de esta versión de la interfaz.
+  const result = existingOverrides && typeof existingOverrides === "object"
+    ? JSON.parse(JSON.stringify(existingOverrides))
+    : {};
   overrideGroups.querySelectorAll("[data-override]").forEach(select => {
     const [moduleId, action] = select.dataset.override.split(".");
-    if (select.value === "inherit") return;
-    if (!result[moduleId]) result[moduleId] = {};
-    result[moduleId][action] = select.value === "allow";
+    if (select.value === "inherit") {
+      if (result[moduleId]) delete result[moduleId][action];
+    } else {
+      if (!result[moduleId] || typeof result[moduleId] !== "object") result[moduleId] = {};
+      result[moduleId][action] = select.value === "allow";
+    }
+  });
+  Object.keys(result).forEach(moduleId => {
+    if (result[moduleId] && typeof result[moduleId] === "object" && !Object.keys(result[moduleId]).length) {
+      delete result[moduleId];
+    }
   });
   return result;
 }
@@ -411,7 +428,7 @@ async function assignRole(event) {
 
   const previousRoleId = currentRoleId(user);
   const roleChanged = previousRoleId !== role.id;
-  const permissionOverrides = roleChanged ? {} : collectOverrides();
+  const permissionOverrides = roleChanged ? {} : collectOverrides(user.permissionOverrides || {});
   $("#assignProfileButton").disabled = true;
 
   try {
