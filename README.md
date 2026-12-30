@@ -30,9 +30,9 @@ La estructura separa los recursos por responsabilidad para que sea fácil locali
 - Añade estilos y scripts del módulo correspondiente en `assets/styles/` y `assets/scripts/modules/`; reutiliza `site.css` solamente para elementos compartidos.
 - Toda página interna debe cargar `assets/scripts/auth/auth-guard.js` para conservar la protección de acceso.
 
-## Perfiles de acceso
+## Roles y permisos
 
-La administración local de perfiles `admin` y `specialist` con Python, las reglas de Firestore y la integración segura con Google Sheets se documentan en [Acceso y perfiles](docs/ACCESO_Y_PERFILES.md). Las credenciales administrativas no se guardan ni se usan desde el navegador.
+ADMIN crea roles operativos reutilizables y asigna permisos por módulo y acción. Cada usuario puede tener excepciones individuales de permitir o denegar, sin duplicar roles. Firebase conserva el rol base, la plantilla operativa y las excepciones; ambos Apps Script vuelven a validar los permisos en el servidor. La arquitectura y el orden de publicación están en [Acceso y perfiles](docs/ACCESO_Y_PERFILES.md).
 
 ## Alcance actual del lector QR
 
