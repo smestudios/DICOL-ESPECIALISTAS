@@ -82,9 +82,9 @@ Interpretación:
 | --- | --- |
 | La acción no existe en excepciones | Hereda el permiso del rol operativo. |
 | `true` | Concede esa acción a la persona, aunque el rol no la tenga. |
-| `false` | Retira esa acción a la persona, aunque el rol sí la tenga. |
+| `false` | Retira esa acción a la persona, aunque el rol sí la tenga. Si la acción es `view`, bloquea todas las operaciones del módulo. |
 
-La fórmula es **permisos del rol + excepciones individuales = permisos efectivos**. Una acción permitida puede implicar la vista del módulo; `manageAll` conserva la relación de alcance con `viewAll`.
+La fórmula es **permisos del rol + excepciones individuales = permisos efectivos**. Una acción permitida normalmente implica la vista del módulo. Una excepción individual `view: false` bloquea el módulo completo y todas sus acciones efectivas. Por defecto `manageAll` también activa `viewAll`, pero una excepción explícita `viewAll: false` puede retirar la consulta global sin conceder ni retirar por sí sola el permiso de escritura.
 
 Cambiar el rol operativo reinicia las excepciones anteriores para evitar que un permiso concedido por excepción en el rol anterior se arrastre inadvertidamente al nuevo. Si se vuelve a guardar el mismo rol, las excepciones existentes se conservan y se pueden editar.
 
