@@ -325,9 +325,16 @@ function lgPermissions_(role, source, windows, overrides) {
   merge(overrides);
   Object.keys(result).forEach(function(moduleId) {
     var actions = result[moduleId];
+    if (overrides && overrides[moduleId] && overrides[moduleId].view === false) {
+      Object.keys(actions).forEach(function(action) {
+        if (action !== 'view') actions[action] = false;
+      });
+      actions.view = false;
+      return;
+    }
     if (Object.keys(actions).some(function(action) {
       return action !== 'view' && actions[action] === true;
-    }) && !(overrides && overrides[moduleId] && overrides[moduleId].view === false)) actions.view = true;
+    })) actions.view = true;
     if (actions.manageAll === true && !(overrides && overrides[moduleId] && overrides[moduleId].viewAll === false)) {
       actions.viewAll = true;
     }
