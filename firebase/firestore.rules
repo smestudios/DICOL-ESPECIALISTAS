@@ -24,6 +24,22 @@ service cloud.firestore {
         ];
     }
 
+    // Un usuario normal sólo puede leer la plantilla que tiene asignada.
+    // Se aceptan los campos nuevos y los alias antiguos durante la migración.
+    function isAssignedRole(roleId) {
+      return activeUser()
+        && (
+          (
+            'accessRoleId' in get(userPath(request.auth.uid)).data
+            && get(userPath(request.auth.uid)).data.accessRoleId == roleId
+          )
+          || (
+            'accessProfileId' in get(userPath(request.auth.uid)).data
+            && get(userPath(request.auth.uid)).data.accessProfileId == roleId
+          )
+        );
+    }
+
     function validOperationalRole(data) {
       return data.keys().hasAll(['name', 'windows', 'active'])
         && data.name is string
@@ -55,7 +71,10 @@ service cloud.firestore {
     // Conservamos accessProfiles por compatibilidad con los usuarios existentes.
     // Cada documento representa un rol operativo reutilizable.
     match /accessProfiles/{roleId} {
-      allow read: if activeUser();
+      // ADMIN puede listar y consultar todas las plantillas. El resto de
+      // usuarios sólo puede leer la plantilla que tiene asignada.
+      allow get: if activeUser() && (isAdmin() || isAssignedRole(roleId));
+      allow list: if isAdmin();
       allow create: if isAdmin() && validOperationalRole(request.resource.data);
       allow update: if isAdmin() && validOperationalRole(request.resource.data);
       allow delete: if isAdmin();
