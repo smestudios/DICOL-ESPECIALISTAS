@@ -35,9 +35,9 @@ const MODULES = [
   },
   {
     key: "profileManagement",
-    label: "Perfiles y accesos",
+    label: "Roles y permisos",
     eyebrow: "SEGURIDAD · USUARIOS",
-    description: "Crea perfiles de acceso y define qué ventanas del portal puede utilizar cada usuario.",
+    description: "Crea roles operativos, define permisos por acción y configura excepciones individuales por usuario.",
     href: "perfiles.html",
     icon: ICONS.profileManagement
   }
